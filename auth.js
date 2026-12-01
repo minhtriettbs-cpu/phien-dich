@@ -78,7 +78,7 @@
     document.body.classList.add("locked");
     gate.hidden = false;
     for (const v of gate.querySelectorAll("[data-view]")) v.hidden = v.dataset.view !== view;
-    if (info) for (const [k, v] of Object.entries(info)) { const el = gate.querySelector(`[data-f="${k}"]`); if (el) el.textContent = v; }
+    if (info) for (const [k, v] of Object.entries(info)) gate.querySelectorAll(`[data-f="${k}"]`).forEach(el => { el.textContent = v; });
     setMsg("");
   }
   function setMsg(t, ok) { const m = $("#gateMsg"); m.textContent = t || ""; m.className = "gate-msg" + (ok ? " ok" : ""); }
@@ -114,7 +114,7 @@
     if (isAdmin) return unlock();
     let doc = await fs("GET", `/users/${sess.uid}`);
     if (!doc) {
-      const name = LS.get("pd_name") || "";
+      const name = u.displayName || LS.get("pd_name") || ""; // họ tên lưu trong tài khoản -> đúng cả khi xác nhận ở máy khác
       doc = await fs("POST", `/users?documentId=${sess.uid}`, { fields: {
         email: { stringValue: sess.email }, name: { stringValue: name.slice(0, 80) },
         status: { stringValue: "pending" }, createdAt: { timestampValue: new Date().toISOString() } } });
@@ -148,6 +148,7 @@
       if (pw !== $("#suPw2").value) throw new Error("Hai lần nhập mật khẩu không giống nhau.");
       save(await post(`${ID}signUp?key=${FB.apiKey}`, { email, password: pw, returnSecureToken: true }));
       LS.set("pd_name", name);
+      try { await post(`${ID}update?key=${FB.apiKey}`, { idToken: await token(), displayName: name.slice(0, 80) }); } catch (e) { /* không bắt buộc */ }
       await sendVerify();
       show("verify", { email });
       setMsg("Đã gửi email xác nhận – mở hộp thư (cả mục Spam/Quảng cáo).", true);
