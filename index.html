@@ -16,14 +16,66 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="locked">
+<div id="gate" class="gate">
+  <div class="gate-card">
+    <div class="gate-brand"><img src="icon-192.png" width="64" height="64" alt="">
+      <h1>Phiên Dịch AI</h1><p class="muted small">Chỉ dành cho người được chủ app cho phép.</p></div>
+
+    <form id="formLogin" data-view="login" class="gate-form" autocomplete="on">
+      <h2>Đăng nhập</h2>
+      <input id="liEmail" type="email" autocomplete="username" placeholder="Email" required>
+      <input id="liPw" type="password" autocomplete="current-password" placeholder="Mật khẩu" required>
+      <button type="submit" class="pill primary wide">Đăng nhập</button>
+      <button type="button" id="btnForgot" class="link">Quên mật khẩu?</button>
+      <p class="small">Chưa có tài khoản? <button type="button" id="goSignup" class="link">Đăng ký</button></p>
+    </form>
+
+    <form id="formSignup" data-view="signup" class="gate-form" hidden>
+      <h2>Đăng ký dùng app</h2>
+      <p class="muted small">Đăng ký → bấm link xác nhận trong email → chờ chủ app duyệt là dùng được.</p>
+      <input id="suName" autocomplete="name" placeholder="Họ tên" required>
+      <input id="suEmail" type="email" autocomplete="email" placeholder="Email" required>
+      <input id="suPw" type="password" autocomplete="new-password" placeholder="Mật khẩu (ít nhất 8 ký tự)" required>
+      <input id="suPw2" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu" required>
+      <button type="submit" class="pill primary wide">Đăng ký</button>
+      <p class="small">Đã có tài khoản? <button type="button" id="goLogin" class="link">Đăng nhập</button></p>
+    </form>
+
+    <div data-view="verify" class="gate-form" hidden>
+      <h2>📧 Xác nhận email</h2>
+      <p>Đã gửi thư xác nhận tới <b data-f="email"></b>. Mở hộp thư (xem cả mục <b>Spam / Quảng cáo</b>), bấm link trong thư, rồi quay lại đây.</p>
+      <button type="button" id="btnVerified" class="pill primary wide">Tôi đã xác nhận</button>
+      <button type="button" id="btnResend" class="pill wide">Gửi lại email</button>
+      <button type="button" class="link" data-signout>Đăng xuất</button>
+    </div>
+
+    <div data-view="pending" class="gate-form" hidden>
+      <h2>⏳ Chờ chủ app duyệt</h2>
+      <p>Email <b data-f="email"></b> đã xác nhận và yêu cầu đã gửi tới chủ app. Khi được duyệt, app tự mở (hoặc bấm Kiểm tra lại).</p>
+      <button type="button" id="btnRecheck" class="pill primary wide">Kiểm tra lại</button>
+      <button type="button" class="link" data-signout>Đăng xuất</button>
+    </div>
+
+    <div data-view="blocked" class="gate-form" hidden>
+      <h2>⛔ Chưa được phép dùng</h2>
+      <p>Chủ app chưa cho phép tài khoản <b data-f="email"></b>. Liên hệ chủ app nếu cần.</p>
+      <button type="button" class="link" data-signout>Đăng xuất</button>
+    </div>
+    <p id="gateMsg" class="gate-msg" role="status"></p>
+  </div>
+</div>
+
 <div id="app">
   <header class="top">
     <div class="brand">
       <img src="icon-192.png" alt="" width="28" height="28">
       <span>Phiên Dịch AI</span>
     </div>
-    <button id="btnSettings" class="icon-btn" aria-label="Cài đặt">⚙️</button>
+    <div class="top-btns">
+      <button id="btnAdmin" class="icon-btn admin" aria-label="Duyệt người dùng" hidden>👑</button>
+      <button id="btnSettings" class="icon-btn" aria-label="Cài đặt">⚙️</button>
+    </div>
   </header>
 
   <div class="langbar">
@@ -87,14 +139,26 @@
       <button id="btnTest" class="pill">🔊 Thử giọng</button>
       <button id="btnClear" class="pill danger">🗑 Xoá hội thoại</button>
     </div>
+    <div class="row"><span class="small">Tài khoản: <b id="acctInfo"></b></span>
+      <button id="btnSignOut" class="pill">Đăng xuất</button></div>
     <div id="installHelp" class="help"></div>
     <p class="muted small">Dịch: Google (dự phòng MyMemory). Nhận giọng nói và giọng đọc: của điện thoại. Cần Internet.
       Không lưu gì lên máy chủ – lịch sử chỉ nằm trong máy này.<br>Phiên Dịch AI – Ngô Quang Minh Triết · bản web <span id="ver"></span></p>
   </div>
 </div>
 
+<div id="admin" class="overlay sheet-wrap" hidden>
+  <div class="sheet" role="dialog" aria-label="Duyệt người dùng">
+    <div class="sheet-head"><b>👑 Duyệt người dùng</b><button id="adminClose" class="icon-btn" aria-label="Đóng">✕</button></div>
+    <p class="muted small">Người đăng ký và đã xác nhận email hiện ở đây. Bấm <b>Duyệt</b> để cho dùng app, <b>Chặn</b> để khoá
+      (người đang dùng sẽ bị khoá ở lần mở app kế tiếp).</p>
+    <div id="adminList"></div>
+  </div>
+</div>
+
 <audio id="player" preload="none"></audio>
 <script src="viet_style.js"></script>
 <script src="app.js"></script>
+<script src="auth.js"></script>
 </body>
 </html>

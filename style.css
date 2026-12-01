@@ -108,6 +108,33 @@ button { cursor: pointer; }
 .help:empty { display: none; }
 .muted { color: var(--muted); }
 .small { font-size: 12px; line-height: 1.5; }
+/* ---- khoá truy cập ---- */
+body.locked #app { visibility: hidden; }
+.gate { position: fixed; inset: 0; z-index: 40; overflow-y: auto; background: var(--bg); display: flex; justify-content: center;
+  padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); }
+.gate-card { width: 100%; max-width: 420px; }
+.gate-brand { text-align: center; margin: 8px 0 14px; }
+.gate-brand img { border-radius: 14px; }
+.gate-brand h1 { font-size: 22px; margin: 8px 0 2px; }
+.gate-form { display: flex; flex-direction: column; gap: 10px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 16px; padding: 16px; }
+.gate-form h2 { font-size: 18px; margin: 0 0 2px; }
+.gate-form p { margin: 0; line-height: 1.5; font-size: 15px; }
+.gate-form input { font-size: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.pill.wide { width: 100%; padding: 13px; font-size: 16px; font-weight: 600; }
+.link { background: none; border: 0; color: var(--me); font-size: 15px; padding: 6px; text-decoration: underline; }
+.gate-msg { min-height: 22px; text-align: center; color: var(--rec); font-size: 14px; margin: 10px 0; line-height: 1.4; }
+.gate-msg.ok { color: var(--muted); }
+.gate button:disabled { opacity: .6; }
+.top-btns { display: flex; align-items: center; gap: 2px; }
+.icon-btn.admin { font-size: 18px; }
+.icon-btn.admin.has-pending { color: #fff; background: var(--rec); border-radius: 14px; padding: 4px 10px; }
+.urow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.urow .ubtns { display: flex; gap: 6px; flex-shrink: 0; }
+.st { font-size: 13px; }
+.st.pending { color: var(--warn); } .st.approved { color: var(--other); } .st.blocked { color: var(--rec); }
+.err { color: var(--rec); }
+
 .toast { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
   background: rgba(20,24,32,.92); color: #fff; padding: 10px 14px; border-radius: 14px; font-size: 14px; max-width: 88vw;
   text-align: center; line-height: 1.4; }

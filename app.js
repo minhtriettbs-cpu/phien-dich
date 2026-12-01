@@ -450,7 +450,8 @@
     document.addEventListener("visibilitychange", () => { if (document.hidden && rec) try { rec.abort(); } catch (e) { /* */ } });
   }
 
-  fillLangs(); refreshLabels(); bind(); restoreHistory(); banner();
+  // app chỉ chạy sau khi auth.js xác nhận: đã đăng nhập + đã xác nhận email + được chủ app duyệt
+  window.PDBoot = () => { fillLangs(); refreshLabels(); bind(); restoreHistory(); banner(); };
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
