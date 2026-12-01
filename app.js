@@ -184,7 +184,9 @@
 
   // ------------------------------------------------------------------ NHẬN GIỌNG NÓI
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, recSide = null, recText = "", recErr = "", silT = null, liveEl = null;
+  // rec: lần nghe đang chạy; recInfo: {r, side, code} để kết thúc đúng 1 lần kể cả khi Safari không báo 'end'
+  let rec = null, recSide = null, recText = "", recErr = "", silT = null, liveEl = null, recInfo = null, recTimers = [];
+  const clearRecTimers = () => { recTimers.forEach(clearTimeout); recTimers = []; clearTimeout(silT); };
 
   function srError(code, lang) {
     if (code === "not-allowed" || code === "service-not-allowed") {
@@ -198,6 +200,7 @@
       "network": "Nhận giọng nói cần Internet – kiểm tra mạng.",
       "audio-capture": "Không mở được micro (đang có cuộc gọi hoặc ứng dụng khác dùng micro?).",
       "language-not-supported": `Điện thoại chưa hỗ trợ nghe ${LANG(lang).name} – hãy gõ chữ, hoặc dùng micro của bàn phím.`,
+      "start-timeout": "Micro chưa mở được – đợi 1 giây rồi bấm lại nút (iPhone/iPad cần chút thời gian sau khi vừa đọc xong).",
     })[code] || (code ? `Lỗi nhận giọng nói (${code}) – thử lại.` : "Không nghe thấy gì – bấm lại và nói.");
   }
   function addFinal(arr, t) { // Chrome Android đôi khi trả lặp câu đã có -> gộp lại
@@ -207,9 +210,33 @@
   }
   function armSilence(first) {
     clearTimeout(silT);
-    const ms = first ? 9000 : S.silence * 1000;
-    if (!first && !(S.silence > 0)) return;
-    silT = setTimeout(() => { if (rec) try { rec.stop(); } catch (e) { /* */ } }, ms);
+    // iPhone/iPad trả kết quả theo từng đợt, chậm hơn Android -> chờ ít nhất 4 giây mới coi là đã ngừng nói
+    const sil = IOS ? Math.max(S.silence || 0, 4) : S.silence;
+    if (!first && !(sil > 0)) return;
+    silT = setTimeout(stopRec, first ? 10000 : sil * 1000);
+  }
+  function stopRec() { // dừng nghe -> dịch; Safari đôi khi không báo kết thúc -> ép dừng rồi tự kết thúc
+    const info = recInfo;
+    if (!info) return;
+    try { info.r.stop(); } catch (e) { /* */ }
+    recTimers.push(setTimeout(() => { if (recInfo === info) { try { info.r.abort(); } catch (e) { /* */ } } }, 1500));
+    recTimers.push(setTimeout(() => finishRec(info), 3000));
+  }
+  function finishRec(info) { // chạy đúng 1 lần cho mỗi lần nghe
+    if (!info || recInfo !== info) return;
+    clearRecTimers();
+    const r = info.r;
+    r.onresult = r.onerror = r.onend = r.onstart = r.onaudiostart = null;
+    const text = recText.trim(), err = recErr;
+    rec = null; recSide = null; recInfo = null;
+    if (liveEl) { liveEl.remove(); liveEl = null; }
+    setMicState();
+    const letters = text.replace(/[\s.,!?;:'"“”‘’()\-–…]/g, "");
+    // chữ Latin/Việt cần ít nhất 2 chữ cái; chữ Trung/Nhật/Hàn/Thái… 1 chữ cũng có nghĩa
+    const enough = letters.length >= 2 || /[^\u0000-ɏḀ-ỿ]/.test(letters);
+    if (text && enough) handle(info.side, text);
+    else if (text) toast(`Chỉ nghe được “${text}” – bấm lại rồi nói trọn câu.`, 4000);
+    else toast(srError(err || "no-speech", info.code), err ? 9000 : 3500);
   }
   function setMicState() {
     for (const [id, side] of [["#micMe", "me"], ["#micOther", "other"]]) {
@@ -220,18 +247,20 @@
   }
   function listen(side) {
     unlockAudio();
-    if (rec) { // đang nghe -> bấm lần nữa là dịch ngay
-      try { rec.stop(); } catch (e) { /* */ }
-      return;
-    }
+    if (rec) { stopRec(); return; } // đang nghe -> bấm lần nữa là dịch ngay (không bao giờ treo nút)
     if (!SR) { $("#txt").focus(); toast(noSRHelp(), 7000); return; }
     stopSpeak(); // không để loa đọc lọt vào micro
     const code = side === "me" ? S.me : S.other;
     const r = new SR();
-    r.lang = LANG(code).sr; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
-    rec = r; recSide = side; recText = ""; recErr = "";
+    // iPhone/iPad: nghe từng câu (máy tự biết lúc nói xong); chế độ nghe liên tục của Safari hay treo / cắt chữ
+    r.lang = LANG(code).sr; r.interimResults = true; r.continuous = !IOS; r.maxAlternatives = 1;
+    const info = { r, side, code };
+    rec = r; recSide = side; recText = ""; recErr = ""; recInfo = info;
     liveEl = addLive(side, code);
+    let started = false;
+    r.onstart = r.onaudiostart = () => { started = true; };
     r.onresult = e => {
+      started = true;
       const finals = []; let interim = "";
       for (let i = 0; i < e.results.length; i++) {
         const t = (e.results[i][0] && e.results[i][0].transcript || "").trim();
@@ -247,18 +276,19 @@
       if (!recText) armSilence(true);
     };
     r.onerror = e => { if (e.error !== "aborted") recErr = e.error; };
-    r.onend = () => {
-      clearTimeout(silT);
-      const text = recText.trim(), err = recErr;
-      rec = null; recSide = null;
-      if (liveEl) { liveEl.remove(); liveEl = null; }
-      setMicState();
-      if (text) handle(side, text);
-      else toast(srError(err || "no-speech", code), err ? 9000 : 3500);
-    };
-    try { r.start(); } catch (e) { rec = null; toast(srError("", code)); return; }
+    r.onend = () => finishRec(info);
+    try { r.start(); } catch (e) { recErr = "start-timeout"; finishRec(info); return; }
     setMicState();
     armSilence(true);
+    // micro không mở được (hay gặp trên iPhone/iPad ngay sau khi vừa đọc) -> tự huỷ, báo bấm lại, nút không treo
+    recTimers.push(setTimeout(() => {
+      if (recInfo === info && !started) {
+        recErr = "start-timeout";
+        try { r.abort(); } catch (e) { /* */ }
+        recTimers.push(setTimeout(() => finishRec(info), 800));
+      }
+    }, 3000));
+    recTimers.push(setTimeout(stopRec, 60000)); // nghe tối đa 60 giây mỗi lần
   }
   function noSRHelp() {
     if (INAPP) return "Trình duyệt trong Zalo/Facebook không nghe được giọng nói. Bấm ⋯ → Mở bằng trình duyệt (Safari/Chrome).";
@@ -287,7 +317,7 @@
     if (item.err) body += `<div class="err">⚠ ${esc(item.err)}</div><div class="acts"><button data-a="retry">↻ Dịch lại</button></div>`;
     else if (!item.trans) body += `<div class="trans dots">Đang dịch</div>`;
     else body += `<div class="trans" lang="${esc(LANG(item.tgt).g)}">${esc(item.trans)}</div><div class="acts">` +
-      `<button data-a="say" aria-label="Đọc lại">🔊</button><button data-a="big" aria-label="Phóng to">⛶</button>` +
+      `<button data-a="say" aria-label="Đọc lại">🔊</button><button data-a="big" aria-label="Phóng to">🔍</button>` +
       `<button data-a="copy" aria-label="Chép">📋</button></div>`;
     el.innerHTML = body;
     el.onclick = ev => {
@@ -447,7 +477,9 @@
     $("#bigRotate").onclick = () => $("#big").classList.toggle("rot");
     $("#bigSpeak").onclick = () => { if (bigItem) { unlockAudio(); speak(bigItem.trans, bigItem.tgt, true); } };
     document.addEventListener("touchend", unlockAudio, { once: true, passive: true });
-    document.addEventListener("visibilitychange", () => { if (document.hidden && rec) try { rec.abort(); } catch (e) { /* */ } });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && recInfo) { const info = recInfo; try { info.r.abort(); } catch (e) { /* */ } setTimeout(() => finishRec(info), 800); }
+    });
   }
 
   // app chỉ chạy sau khi auth.js xác nhận: đã đăng nhập + đã xác nhận email + được chủ app duyệt
