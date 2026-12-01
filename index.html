@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Phiên Dịch AI</title>
+<meta name="description" content="Phiên dịch 2 chiều bằng giọng nói – Việt ↔ 23 ngôn ngữ">
+<meta name="theme-color" content="#1a5fb4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Phiên Dịch">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <img src="icon-192.png" alt="" width="28" height="28">
+      <span>Phiên Dịch AI</span>
+    </div>
+    <button id="btnSettings" class="icon-btn" aria-label="Cài đặt">⚙️</button>
+  </header>
+
+  <div class="langbar">
+    <label class="lang"><span class="who">Tôi nói</span><select id="selMe" aria-label="Ngôn ngữ của tôi"></select></label>
+    <button id="btnSwap" class="icon-btn swap" aria-label="Đổi chiều">⇄</button>
+    <label class="lang"><span class="who">Người kia nói</span><select id="selOther" aria-label="Ngôn ngữ người kia"></select></label>
+  </div>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main id="chat" class="chat" aria-live="polite">
+    <div id="empty" class="empty">
+      <p class="lead">Bấm nút micro bên dưới rồi nói.</p>
+      <p>🎙 <b>Tôi nói</b>: bạn nói tiếng của mình → máy dịch và đọc to cho người kia nghe.</p>
+      <p>🎙 <b>Người kia nói</b>: đưa máy cho họ nói → máy dịch và đọc cho bạn nghe.</p>
+      <p>Nói xong ngừng khoảng 2 giây là máy tự dịch, hoặc bấm lại nút để dịch ngay.</p>
+    </div>
+  </main>
+
+  <footer class="bottom">
+    <form id="typeForm" class="typebar" autocomplete="off">
+      <button type="button" id="btnDir" class="chip" aria-label="Chiều dịch khi gõ chữ"></button>
+      <input id="txt" type="text" inputmode="text" enterkeyhint="send" placeholder="Gõ chữ (hoặc dùng micro của bàn phím)…">
+      <button type="submit" class="send" aria-label="Dịch">➤</button>
+    </form>
+    <div class="mics">
+      <button id="micMe" class="mic me"><span class="ico">🎙</span><span class="lbl">TÔI NÓI</span><span class="sub" id="micMeLang"></span></button>
+      <button id="micOther" class="mic other"><span class="ico">🎙</span><span class="lbl">NGƯỜI KIA NÓI</span><span class="sub" id="micOtherLang"></span></button>
+    </div>
+  </footer>
+</div>
+
+<div id="big" class="overlay big" hidden>
+  <div id="bigText" class="bigtext"></div>
+  <div class="bigbar">
+    <button id="bigSpeak" class="pill">🔊 Đọc</button>
+    <button id="bigRotate" class="pill">↻ Xoay cho người đối diện</button>
+    <button id="bigClose" class="pill">✕ Đóng</button>
+  </div>
+</div>
+
+<div id="settings" class="overlay sheet-wrap" hidden>
+  <div class="sheet" role="dialog" aria-label="Cài đặt">
+    <div class="sheet-head"><b>Cài đặt</b><button id="setClose" class="icon-btn" aria-label="Đóng">✕</button></div>
+    <label class="row col"><span>Người nước ngoài xưng hô với tôi (khi dịch sang tiếng Việt)</span>
+      <select id="setStyle"></select></label>
+    <label class="row"><span>Đọc to bản dịch</span><input type="checkbox" id="setSpeak"></label>
+    <label class="row col"><span>Giọng đọc</span>
+      <select id="setVoice">
+        <option value="auto">Tự chọn (khuyên dùng)</option>
+        <option value="device">Giọng có sẵn của điện thoại</option>
+        <option value="google">Giọng Google (online)</option>
+      </select></label>
+    <label class="row col"><span>Tốc độ đọc: <b id="rateVal"></b></span>
+      <input type="range" id="setRate" min="0.6" max="1.4" step="0.1"></label>
+    <label class="row col"><span>Tự dịch khi ngừng nói: <b id="silVal"></b></span>
+      <input type="range" id="setSil" min="0" max="5" step="0.5"></label>
+    <label class="row col"><span>Cỡ chữ: <b id="fontVal"></b></span>
+      <input type="range" id="setFont" min="0.85" max="1.6" step="0.05"></label>
+    <div class="row btns">
+      <button id="btnTest" class="pill">🔊 Thử giọng</button>
+      <button id="btnClear" class="pill danger">🗑 Xoá hội thoại</button>
+    </div>
+    <div id="installHelp" class="help"></div>
+    <p class="muted small">Dịch: Google (dự phòng MyMemory). Nhận giọng nói và giọng đọc: của điện thoại. Cần Internet.
+      Không lưu gì lên máy chủ – lịch sử chỉ nằm trong máy này.<br>Phiên Dịch AI – Ngô Quang Minh Triết · bản web <span id="ver"></span></p>
+  </div>
+</div>
+
+<audio id="player" preload="none"></audio>
+<script src="viet_style.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
