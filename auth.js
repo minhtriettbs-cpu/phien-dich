@@ -7,6 +7,8 @@
 (() => {
   // cấu hình công khai của dự án Firebase (không phải mật khẩu – quyền truy cập do luật bảo mật Firestore quyết định)
   const FB = { apiKey: "AIzaSyC3PzVctAhxxnEkX-OXyCH07jQxeaB8RG8", projectId: "phien-dich-475f8" };
+  // dịch vụ Apps Script của chủ app: gửi email báo có người xin dùng (kèm nút Duyệt / Chặn trong thư)
+  const NOTIFY_URL = "https://script.google.com/macros/s/AKfycbzar3wz3MzsxjiLplcQjwiGeL1PQqd0JChIU_bUqX8hCky1cQEQFOVBOQGi6cFeD_tx/exec";
   const $ = s => document.querySelector(s);
   const ID = "https://identitytoolkit.googleapis.com/v1/accounts:";
   const FS = () => `https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents`;
@@ -124,9 +126,16 @@
     LS.set("pd_ok", null);
     if (booted) return lockOut();
     if (st === "blocked") return show("blocked", { email: sess.email });
+    notifyAdmin(); // máy chủ chỉ gửi thư 1 lần cho mỗi yêu cầu
     show("pending", { email: sess.email });
     clearInterval(pollT);
     pollT = setInterval(() => check().catch(() => {}), 20000); // tự mở khi được duyệt
+  }
+  let notified = false;
+  function notifyAdmin() {
+    if (notified || !/^https:/.test(NOTIFY_URL) || !sess) return;
+    notified = true;
+    fetch(`${NOTIFY_URL}?action=notify&uid=${encodeURIComponent(sess.uid)}`, { mode: "no-cors" }).catch(() => { notified = false; });
   }
   function signOut(silent) {
     sess = null; isAdmin = false; LS.set("pd_auth", null); LS.set("pd_ok", null); clearInterval(pollT);
