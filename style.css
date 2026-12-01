@@ -134,6 +134,8 @@ body.locked #app { visibility: hidden; }
 .st { font-size: 13px; }
 .st.pending { color: var(--warn); } .st.approved { color: var(--other); } .st.blocked { color: var(--rec); }
 .err { color: var(--rec); }
+.miclog { white-space: pre-wrap; font-size: 11px; line-height: 1.45; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 8px; max-height: 260px; overflow-y: auto; margin: 6px 0 0; }
 
 .toast { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
   background: rgba(20,24,32,.92); color: #fff; padding: 10px 14px; border-radius: 14px; font-size: 14px; max-width: 88vw;

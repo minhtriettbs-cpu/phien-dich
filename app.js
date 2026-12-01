@@ -28,7 +28,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* chế độ riêng tư */ } },
   };
   const DEF = { me: "vi", other: "en", style: VS.DEFAULT_STYLE, speak: true, voice: "auto", rate: 1, silence: 2, font: 1,
-                typeDir: "me" };
+                typeDir: "me", listen: "auto" };
   const S = Object.assign({}, DEF, store.get("pd_settings", {}));
   let HIST = store.get("pd_hist", []);
   const saveS = () => store.set("pd_settings", S);
@@ -130,6 +130,12 @@
     if ((!S.speak && !force) || !text) return;
     stopSpeak();
     const id = speakId, v = "speechSynthesis" in window ? pickVoice(code) : null;
+    // iPhone/iPad: KHÔNG phát qua thẻ <audio> – lỗi WebKit 321436: sau khi <audio> phát, nhận giọng nói của Safari
+    // "chết lặng" (không ra chữ, không báo lỗi) tới khi tắt hẳn Safari. Chỉ dùng giọng có sẵn của máy.
+    if (IOS) {
+      if ("speechSynthesis" in window) deviceSpeak(split(text, 220), v, code, id);
+      return;
+    }
     const useGoogle = S.voice === "google" || (S.voice === "auto" && !v) || !("speechSynthesis" in window);
     const chunks = split(text, useGoogle ? 180 : 220);
     if (useGoogle) {
@@ -175,6 +181,7 @@
     if (unlocked) return;
     unlocked = true;
     try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* */ }
+    if (IOS) return; // iPhone/iPad: không dùng <audio> (xem speak())
     try {
       player.src = silentWav();
       const p = player.play();
@@ -184,9 +191,16 @@
 
   // ------------------------------------------------------------------ NHẬN GIỌNG NÓI
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  // rec: lần nghe đang chạy; recInfo: {r, side, code} để kết thúc đúng 1 lần kể cả khi Safari không báo 'end'
+  // rec: lần nghe đang chạy; recInfo: {r, side, code, attempt…} để kết thúc đúng 1 lần kể cả khi Safari không báo 'end'
   let rec = null, recSide = null, recText = "", recErr = "", silT = null, liveEl = null, recInfo = null, recTimers = [];
+  let zombie = null;        // iPhone/iPad: phiên cũ đang tự kết thúc ở nền (không cắt ngang – cắt ngang dễ làm hỏng micro)
+  let iosFails = 0;         // số lần liên tiếp micro của Safari không ra chữ -> chuyển sang micro bàn phím
+  let kbArmed = false, kbT = null; // chế độ micro của bàn phím: tự dịch khi chữ ngừng thay đổi
+  const MICLOG = [];        // nhật ký micro (Cài đặt → 🩺) để chụp gửi khi báo lỗi
+  function mlog(m) { MICLOG.push(new Date().toTimeString().slice(0, 8) + "  " + m); if (MICLOG.length > 80) MICLOG.shift(); }
   const clearRecTimers = () => { recTimers.forEach(clearTimeout); recTimers = []; clearTimeout(silT); };
+  const useKeyboard = () => !SR || S.listen === "keyboard" || (IOS && iosFails >= 2);
+  const detach = r => { r.onresult = r.onerror = r.onend = r.onstart = r.onaudiostart = r.onspeechstart = null; };
 
   function srError(code, lang) {
     if (code === "not-allowed" || code === "service-not-allowed") {
@@ -201,6 +215,7 @@
       "audio-capture": "Không mở được micro (đang có cuộc gọi hoặc ứng dụng khác dùng micro?).",
       "language-not-supported": `Điện thoại chưa hỗ trợ nghe ${LANG(lang).name} – hãy gõ chữ, hoặc dùng micro của bàn phím.`,
       "start-timeout": "Micro chưa mở được – đợi 1 giây rồi bấm lại nút (iPhone/iPad cần chút thời gian sau khi vừa đọc xong).",
+      "hang": "Micro của Safari bị treo – bấm lại. Nếu vẫn lỗi: ⚙ Cài đặt → Cách nghe → Micro của bàn phím.",
     })[code] || (code ? `Lỗi nhận giọng nói (${code}) – thử lại.` : "Không nghe thấy gì – bấm lại và nói.");
   }
   function addFinal(arr, t) { // Chrome Android đôi khi trả lặp câu đã có -> gộp lại
@@ -210,27 +225,55 @@
   }
   function armSilence(first) {
     clearTimeout(silT);
-    // iPhone/iPad trả kết quả theo từng đợt, chậm hơn Android -> chờ ít nhất 4 giây mới coi là đã ngừng nói
-    const sil = IOS ? Math.max(S.silence || 0, 4) : S.silence;
-    if (!first && !(sil > 0)) return;
-    silT = setTimeout(stopRec, first ? 10000 : sil * 1000);
+    if (IOS) return; // iPhone/iPad: để Safari tự kết thúc câu – cắt ngang phiên nghe dễ làm hỏng micro ở lần sau
+    if (!first && !(S.silence > 0)) return;
+    silT = setTimeout(stopRec, first ? 10000 : S.silence * 1000);
   }
-  function stopRec() { // dừng nghe -> dịch; Safari đôi khi không báo kết thúc -> ép dừng rồi tự kết thúc
+  function stopRec() { // bấm lại nút / quá 60 giây: dừng nghe -> dịch. Không bao giờ để nút treo.
     const info = recInfo;
     if (!info) return;
+    info.userStopped = true;
+    if (info.retrying) return finishRec(info);
+    if (IOS) {
+      if (recText.trim()) { // đã có chữ: dịch ngay, phiên của Safari tự kết thúc ở nền
+        mlog("bấm dịch – dùng chữ đã nghe, để phiên tự kết thúc");
+        zombie = info;
+        info.r.onresult = info.r.onerror = info.r.onstart = info.r.onaudiostart = info.r.onspeechstart = null;
+        return finishRec(info, true);
+      }
+      mlog("bấm dừng khi chưa có chữ – chờ phiên tự kết thúc");
+      recTimers.push(setTimeout(() => {
+        if (recInfo !== info) return;
+        mlog("phiên không tự kết thúc – ép dừng");
+        try { info.r.abort(); } catch (e) { /* */ }
+        recTimers.push(setTimeout(() => finishRec(info), 800));
+      }, 4000));
+      return;
+    }
     try { info.r.stop(); } catch (e) { /* */ }
     recTimers.push(setTimeout(() => { if (recInfo === info) { try { info.r.abort(); } catch (e) { /* */ } } }, 1500));
     recTimers.push(setTimeout(() => finishRec(info), 3000));
   }
-  function finishRec(info) { // chạy đúng 1 lần cho mỗi lần nghe
+  function finishRec(info, keepAlive) { // chạy đúng 1 lần cho mỗi lần bấm micro
     if (!info || recInfo !== info) return;
     clearRecTimers();
-    const r = info.r;
-    r.onresult = r.onerror = r.onend = r.onstart = r.onaudiostart = null;
+    if (!keepAlive) detach(info.r);
     const text = recText.trim(), err = recErr;
     rec = null; recSide = null; recInfo = null;
     if (liveEl) { liveEl.remove(); liveEl = null; }
     setMicState();
+    mlog(`kết thúc: "${text.slice(0, 40)}"${err ? " lỗi " + err : ""}`);
+    if (IOS) {
+      if (text) iosFails = 0;
+      else if (!info.userStopped && err !== "not-allowed" && err !== "service-not-allowed" && !(err === "no-speech" && !info.heard)) {
+        iosFails++;
+        if (iosFails >= 2) {
+          toast("Micro trực tiếp của Safari đang lỗi – từ giờ app dùng micro của bàn phím: bấm nút 🎙 rồi bấm micro trên " +
+                "bàn phím. Muốn thử lại micro trực tiếp: tắt hẳn app/Safari rồi mở lại.", 10000);
+          return;
+        }
+      }
+    }
     const letters = text.replace(/[\s.,!?;:'"“”‘’()\-–…]/g, "");
     // chữ Latin/Việt cần ít nhất 2 chữ cái; chữ Trung/Nhật/Hàn/Thái… 1 chữ cũng có nghĩa
     const enough = letters.length >= 2 || /[^\u0000-ɏḀ-ỿ]/.test(letters);
@@ -247,20 +290,37 @@
   }
   function listen(side) {
     unlockAudio();
-    if (rec) { stopRec(); return; } // đang nghe -> bấm lần nữa là dịch ngay (không bao giờ treo nút)
-    if (!SR) { $("#txt").focus(); toast(noSRHelp(), 7000); return; }
+    if (recInfo) { stopRec(); return; } // đang nghe -> bấm lần nữa là dịch ngay (không bao giờ treo nút)
+    if (useKeyboard()) return keyboardMode(side);
     stopSpeak(); // không để loa đọc lọt vào micro
+    if (zombie) { // phiên trước chưa tự kết thúc (hiếm) -> buộc dừng để mở phiên mới
+      mlog("phiên trước chưa kết thúc – buộc dừng");
+      const z = zombie; zombie = null; detach(z.r);
+      try { z.r.abort(); } catch (e) { /* */ }
+    }
+    recText = ""; recErr = "";
+    startSession(side, 0);
+  }
+  function primeSpeech() { // cách tránh lỗi WebKit đã kiểm chứng: dùng giọng đọc của máy ngay trước khi mở micro
+    try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* */ }
+  }
+  function startSession(side, attempt) {
     const code = side === "me" ? S.me : S.other;
     const r = new SR();
     // iPhone/iPad: nghe từng câu (máy tự biết lúc nói xong); chế độ nghe liên tục của Safari hay treo / cắt chữ
     r.lang = LANG(code).sr; r.interimResults = true; r.continuous = !IOS; r.maxAlternatives = 1;
-    const info = { r, side, code };
-    rec = r; recSide = side; recText = ""; recErr = ""; recInfo = info;
-    liveEl = addLive(side, code);
-    let started = false;
-    r.onstart = r.onaudiostart = () => { started = true; };
+    const info = { r, side, code, attempt, started: false, heard: false, got: false };
+    rec = r; recSide = side; recInfo = info;
+    if (!liveEl) liveEl = addLive(side, code);
+    r.onstart = () => { info.started = true; mlog("start"); };
+    r.onaudiostart = () => { info.started = true; mlog("audiostart"); };
+    r.onspeechstart = () => {
+      info.heard = true; mlog("speechstart");
+      // có tiếng nói mà 6 giây vẫn không ra chữ -> phiên của Safari đã "chết" (lỗi WebKit) -> thử lại
+      if (IOS) recTimers.push(setTimeout(() => { if (recInfo === info && !info.got) dead(info, "hang"); }, 6000));
+    };
     r.onresult = e => {
-      started = true;
+      info.started = info.got = true;
       const finals = []; let interim = "";
       for (let i = 0; i < e.results.length; i++) {
         const t = (e.results[i][0] && e.results[i][0].transcript || "").trim();
@@ -272,23 +332,63 @@
         .map((s, i, a) => (i < a.length - 1 && !/[.,!?;:。！？、，]$/.test(s) ? s + "," : s))
         .join(" ").replace(/\s+/g, " ").trim();
       if (liveEl) liveEl.querySelector(".trans").textContent = recText || "…";
+      mlog("result: " + recText.slice(0, 50));
       armSilence(false);
       if (!recText) armSilence(true);
     };
-    r.onerror = e => { if (e.error !== "aborted") recErr = e.error; };
-    r.onend = () => finishRec(info);
-    try { r.start(); } catch (e) { recErr = "start-timeout"; finishRec(info); return; }
+    r.onerror = e => { mlog("error: " + e.error); if (e.error !== "aborted") recErr = e.error; };
+    r.onend = () => { mlog("end"); sessionEnded(info); };
+    if (IOS) primeSpeech();
+    try { r.start(); mlog(`start() lần ${attempt + 1} – ${r.lang}${IOS ? " (iOS)" : ""}${STANDALONE ? " app" : " trình duyệt"}`); }
+    catch (e) { mlog("start() lỗi: " + e.message); recErr = "start-timeout"; return sessionEnded(info, true); }
+    if (liveEl) liveEl.querySelector(".trans").textContent = attempt ? "Đang mở lại micro…" : "…";
     setMicState();
     armSilence(true);
-    // micro không mở được (hay gặp trên iPhone/iPad ngay sau khi vừa đọc) -> tự huỷ, báo bấm lại, nút không treo
-    recTimers.push(setTimeout(() => {
-      if (recInfo === info && !started) {
-        recErr = "start-timeout";
-        try { r.abort(); } catch (e) { /* */ }
-        recTimers.push(setTimeout(() => finishRec(info), 800));
-      }
-    }, 3000));
+    // micro không mở được trong 3 giây -> phiên hỏng -> thử lại (iOS) hoặc báo bấm lại; nút không bao giờ treo
+    recTimers.push(setTimeout(() => { if (recInfo === info && !info.started) dead(info, "start-timeout"); }, 3000));
+    recTimers.push(setTimeout(() => { if (recInfo === info && !info.got) dead(info, recErr || "no-speech"); }, 12000));
     recTimers.push(setTimeout(stopRec, 60000)); // nghe tối đa 60 giây mỗi lần
+  }
+  function canRetry(info) {
+    return IOS && !recText.trim() && !info.userStopped && info.attempt < 2 &&
+      !["not-allowed", "service-not-allowed", "language-not-supported", "network"].includes(recErr) &&
+      !(recErr === "no-speech" && !info.heard);
+  }
+  function retry(info) { // Safari hay hỏng phiên nghe -> tự mở lại với độ trễ tăng dần (300 ms, 1 s)
+    const delay = [300, 1000, 2000][info.attempt] || 2000;
+    mlog(`phiên hỏng (${recErr || "không ra chữ"}) – tự thử lại sau ${delay} ms`);
+    info.retrying = true;
+    if (liveEl) liveEl.querySelector(".trans").textContent = "Đang mở lại micro…";
+    recErr = "";
+    recTimers.push(setTimeout(() => { if (recInfo === info) startSession(info.side, info.attempt + 1); }, delay));
+  }
+  function sessionEnded(info, startFailed) {
+    if (zombie && zombie.r === info.r) { zombie = null; mlog("phiên cũ đã tự kết thúc"); return; }
+    if (recInfo !== info) return;
+    clearRecTimers();
+    detach(info.r);
+    if (canRetry(info)) return retry(info); // kể cả khi start() lỗi ngay (startFailed)
+    finishRec(info);
+  }
+  function dead(info, reason) { // phiên không còn phản hồi -> ép dừng, thử lại nếu được
+    if (recInfo !== info) return;
+    mlog("phiên không phản hồi: " + reason);
+    recErr = reason;
+    clearRecTimers();
+    detach(info.r);
+    try { info.r.abort(); } catch (e) { /* */ }
+    if (canRetry(info)) return retry(info);
+    finishRec(info);
+  }
+  function keyboardMode(side) { // micro của bàn phím iPhone/iPad: luôn chạy được, kể cả khi micro trực tiếp lỗi
+    const code = side === "me" ? S.me : S.other;
+    S.typeDir = side; saveS(); refreshLabels();
+    const t = $("#txt");
+    t.value = ""; t.focus();
+    kbArmed = true;
+    mlog("chế độ micro bàn phím – " + LANG(code).name);
+    toast(`⌨️ Bấm nút 🎙 trên bàn phím rồi nói ${LANG(code).name}. Ngừng nói 2 giây là app tự dịch.` +
+      (code !== "vi" ? ` Nếu bàn phím không nghe đúng ${LANG(code).name}, bấm 🌐 trên bàn phím để đổi ngôn ngữ.` : ""), 9000);
   }
   function noSRHelp() {
     if (INAPP) return "Trình duyệt trong Zalo/Facebook không nghe được giọng nói. Bấm ⋯ → Mở bằng trình duyệt (Safari/Chrome).";
@@ -390,12 +490,16 @@
     $("#setFont").value = S.font; $("#fontVal").textContent = `${Math.round(S.font * 100)}%`;
     $("#installHelp").innerHTML = installHelp();
     $("#ver").textContent = VERSION;
+    $("#setListen").value = S.listen || "auto";
+    $("#setVoice").querySelector('option[value="google"]').disabled = IOS; // iPhone/iPad: chỉ giọng của máy (tránh lỗi Safari)
+    $("#micLog").hidden = true;
     $("#settings").hidden = false;
   }
   function installHelp() {
     const v = "speechSynthesis" in window ? pickVoice(S.me) : null;
     const voiceNote = "speechSynthesis" in window
-      ? `Giọng ${esc(LANG(S.me).name)} có sẵn trong máy: <b>${v ? esc(v.name) : "chưa có (sẽ dùng giọng Google)"}</b>.<br>` : "";
+      ? `Giọng ${esc(LANG(S.me).name)} có sẵn trong máy: <b>${v ? esc(v.name) : IOS
+        ? "chưa có – cài thêm: Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói" : "chưa có (sẽ dùng giọng Google)"}</b>.<br>` : "";
     if (STANDALONE) return voiceNote + "✔ Đã cài trên màn hình chính.";
     if (IOS) return voiceNote + "<b>Cài lên iPhone:</b> mở trang này bằng <b>Safari</b> → bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên " +
       "⬆) → <b>Thêm vào MH chính</b> → <b>Thêm</b>.";
@@ -444,12 +548,26 @@
     $("#selOther").onchange = e => { S.other = e.target.value; saveS(); refreshLabels(); };
     $("#btnSwap").onclick = () => { [S.me, S.other] = [S.other, S.me]; saveS(); fillLangs(); refreshLabels(); };
     $("#btnDir").onclick = () => { S.typeDir = S.typeDir === "me" ? "other" : "me"; saveS(); refreshLabels(); };
-    $("#typeForm").onsubmit = e => {
-      e.preventDefault(); unlockAudio();
+    const submitTyped = () => {
+      kbArmed = false; clearTimeout(kbT);
       const t = $("#txt").value.trim();
       if (!t) return;
       $("#txt").value = ""; $("#txt").blur();
       handle(S.typeDir, t);
+    };
+    $("#typeForm").onsubmit = e => { e.preventDefault(); unlockAudio(); submitTyped(); };
+    // micro của bàn phím: chữ đọc vào ngừng thay đổi 2 giây -> tự dịch
+    $("#txt").addEventListener("input", () => {
+      if (!kbArmed) return;
+      clearTimeout(kbT);
+      kbT = setTimeout(() => { if (kbArmed && $("#txt").value.trim()) submitTyped(); }, 2000);
+    });
+    $("#setListen").onchange = e => { S.listen = e.target.value; iosFails = 0; saveS(); };
+    $("#btnMicLog").onclick = () => {
+      const box = $("#micLog");
+      box.hidden = !box.hidden;
+      box.textContent = [`Máy: ${IOS ? "iPhone/iPad" : "khác"} · ${STANDALONE ? "mở từ màn hình chính" : "trong trình duyệt"} · ` +
+        `nhận giọng: ${SR ? "có" : "không"} · lỗi liên tiếp: ${iosFails}`, ua.slice(0, 140), "", ...MICLOG].join("\n");
     };
     $("#btnSettings").onclick = openSettings;
     $("#setClose").onclick = () => { $("#settings").hidden = true; };

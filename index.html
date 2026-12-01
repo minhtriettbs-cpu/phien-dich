@@ -126,6 +126,11 @@
     <div class="sheet-head"><b>Cài đặt</b><button id="setClose" class="icon-btn" aria-label="Đóng">✕</button></div>
     <label class="row col"><span>Người nước ngoài xưng hô với tôi (khi dịch sang tiếng Việt)</span>
       <select id="setStyle"></select></label>
+    <label class="row col"><span>Cách nghe giọng nói</span>
+      <select id="setListen">
+        <option value="auto">Micro trực tiếp (bấm nút là nói)</option>
+        <option value="keyboard">Micro của bàn phím (ổn định nhất trên iPhone/iPad)</option>
+      </select></label>
     <label class="row"><span>Đọc to bản dịch</span><input type="checkbox" id="setSpeak"></label>
     <label class="row col"><span>Giọng đọc</span>
       <select id="setVoice">
@@ -143,6 +148,8 @@
       <button id="btnTest" class="pill">🔊 Thử giọng</button>
       <button id="btnClear" class="pill danger">🗑 Xoá hội thoại</button>
     </div>
+    <div class="row col"><button id="btnMicLog" class="pill">🩺 Nhật ký micro (chụp màn hình gửi khi báo lỗi)</button>
+      <pre id="micLog" class="miclog" hidden></pre></div>
     <div class="row"><span class="small">Tài khoản: <b id="acctInfo"></b></span>
       <button id="btnSignOut" class="pill">Đăng xuất</button></div>
     <div id="installHelp" class="help"></div>
