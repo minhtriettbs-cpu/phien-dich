@@ -3,7 +3,7 @@
    (giọng có sẵn của máy hoặc giọng Google). Xưng hô kiểu Việt chuyển từ bản máy tính (viet_style.js). */
 "use strict";
 (() => {
-  const VERSION = "1.4.0";
+  const VERSION = "1.4.1";
   const $ = s => document.querySelector(s);
   const VS = window.VietStyle;
 
@@ -113,12 +113,26 @@
   let voices = [];
   const loadVoices = () => { try { voices = speechSynthesis.getVoices() || []; } catch (e) { voices = []; } };
   if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  // Giọng bị "câm" (gọi đọc mà không phát ra tiếng, vd "Google US English" online của Chrome trên Windows) -> nhớ để bỏ qua
+  let badVoices = new Set();
+  try { badVoices = new Set(JSON.parse(localStorage.getItem("pd_badv") || "[]")); } catch (e) { /* */ }
+  function markBad(v) {
+    if (!v) return;
+    badVoices.add(v.name);
+    // giọng online lỗi thì các giọng online cùng hãng (vd mọi giọng "Google …" của Chrome) cũng lỗi -> bỏ luôn cả nhóm
+    const brand = v.name.split(" ")[0];
+    if (!v.localService) voices.forEach(x => { if (!x.localService && x.name.split(" ")[0] === brand) badVoices.add(x.name); });
+    try { localStorage.setItem("pd_badv", JSON.stringify([...badVoices])); } catch (e) { /* */ }
+  }
   function pickVoice(code) {
     const l = LANG(code), want = l.sr.toLowerCase(), base = want.split("-")[0];
     const norm = v => (v.lang || "").toLowerCase().replace("_", "-");
-    const list = voices.filter(v => norm(v) === want).concat(voices.filter(v => norm(v).split("-")[0] === base));
-    // ưu tiên giọng tự nhiên / chất lượng cao nếu máy có
-    return list.find(v => /natural|neural|premium|enhanced|google/i.test(v.name)) || list[0] || null;
+    const list = voices.filter(v => norm(v).split("-")[0] === base && !badVoices.has(v.name));
+    // ưu tiên: giọng tự nhiên/chất lượng cao > giọng nằm sẵn trong máy (ổn định) > đúng vùng (en-US…)
+    // (giọng online của Chrome hay bị treo không ra tiếng; giọng "Natural" online của Edge thì tốt)
+    const score = v => (/natural|neural|premium|enhanced/i.test(v.name) ? 4 : 0) + (v.localService ? 2 : 0) +
+      (norm(v) === want ? 1 : 0);
+    return list.slice().sort((a, b) => score(b) - score(a))[0] || null;
   }
   let speakId = 0;
   function stopSpeak() {
@@ -133,38 +147,56 @@
     // iPhone/iPad: KHÔNG phát qua thẻ <audio> – lỗi WebKit 321436: sau khi <audio> phát, nhận giọng nói của Safari
     // "chết lặng" (không ra chữ, không báo lỗi) tới khi tắt hẳn Safari. Chỉ dùng giọng có sẵn của máy.
     if (IOS) {
-      if ("speechSynthesis" in window) deviceSpeak(split(text, 220), v, code, id);
+      if ("speechSynthesis" in window) deviceSpeak(split(text, 220), v, code, id, text);
       return;
     }
     const useGoogle = S.voice === "google" || (S.voice === "auto" && !v) || !("speechSynthesis" in window);
-    const chunks = split(text, useGoogle ? 180 : 220);
-    if (useGoogle) {
-      (async () => {
-        for (const c of chunks) {
-          if (id !== speakId) return;
-          player.src = "https://translate.google.com/translate_tts?" +
-            new URLSearchParams({ ie: "UTF-8", client: "tw-ob", tl: LANG(code).g, q: c });
-          player.playbackRate = S.rate;
-          try {
-            await player.play();
-            await new Promise(res => { player.onended = res; player.onerror = res; player.onpause = res; });
-          } catch (e) {
-            if (v && id === speakId) return deviceSpeak(chunks, v, code, id); // Google chặn -> giọng máy
-            toast("Không phát được giọng đọc – kiểm tra âm lượng / chế độ im lặng.");
-            return;
-          }
-        }
-      })();
-    } else deviceSpeak(chunks, v, code, id);
+    if (useGoogle) googleSpeak(text, v, code, id);
+    else deviceSpeak(split(text, 220), v, code, id, text);
   }
-  function deviceSpeak(chunks, v, code, id) {
-    for (const c of chunks) {
+  function googleSpeak(text, v, code, id) {
+    const chunks = split(text, 180);
+    (async () => {
+      for (const c of chunks) {
+        if (id !== speakId) return;
+        player.src = "https://translate.google.com/translate_tts?" +
+          new URLSearchParams({ ie: "UTF-8", client: "tw-ob", tl: LANG(code).g, q: c });
+        player.playbackRate = S.rate;
+        try {
+          await player.play();
+          await new Promise(res => { player.onended = res; player.onerror = res; player.onpause = res; });
+        } catch (e) {
+          if (v && id === speakId) return deviceSpeak(split(text, 220), v, code, id, null); // Google chặn -> giọng máy
+          toast("Không phát được giọng đọc – kiểm tra âm lượng / chế độ im lặng.");
+          return;
+        }
+      }
+    })();
+  }
+  let liveU = []; // giữ tham chiếu (Chrome hay "quên" câu đang đọc -> không báo xong, không đọc tiếp)
+  function deviceSpeak(chunks, v, code, id, text) {
+    let started = false;
+    liveU = chunks.map(c => {
       const u = new SpeechSynthesisUtterance(c);
       u.lang = (v && v.lang) || LANG(code).sr;
       if (v) u.voice = v;
       u.rate = S.rate;
-      if (id === speakId) speechSynthesis.speak(u);
-    }
+      u.onstart = () => { started = true; };
+      return u;
+    });
+    liveU.forEach(u => { if (id === speakId) speechSynthesis.speak(u); });
+    // Chống "đọc câm": sau 3 giây chưa phát được tiếng -> bỏ giọng đó, đọc lại bằng giọng khác hoặc giọng Google online
+    if (text === null) return; // lần dự phòng cuối: không thử lại nữa
+    setTimeout(() => {
+      if (started || id !== speakId) return;
+      mlog(`giọng đọc "${v ? v.name : LANG(code).sr}" không phát ra tiếng -> đổi giọng`);
+      try { speechSynthesis.cancel(); } catch (e) { /* */ }
+      if (v) markBad(v);
+      const v2 = pickVoice(code);
+      if (v2 && v2 !== v) return deviceSpeak(chunks, v2, code, id, text);
+      if (!IOS) return googleSpeak(text, null, code, id);
+      if (v) deviceSpeak(chunks, null, code, id, null); // iPhone/iPad: để máy tự chọn giọng
+    }, 3000);
   }
   function silentWav() { // 0,05 giây im lặng (WAV 8 kHz, 8 bit) để "mở khoá" trình phát
     const n = 400, b = new ArrayBuffer(44 + n), d = new DataView(b);
