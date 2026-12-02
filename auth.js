@@ -246,6 +246,7 @@
     show("login");
     if (sess) act(check);
   }
-  window.PDAuth = { check, signOut, get session() { return sess; }, get isAdmin() { return isAdmin; } };
+  window.PDAuth = { check, signOut, get session() { return sess; }, get isAdmin() { return isAdmin; },
+                    idToken: () => token(), projectId: FB.projectId };
   start();
 })();

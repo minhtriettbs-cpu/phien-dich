@@ -3,7 +3,7 @@
    (giọng có sẵn của máy hoặc giọng Google). Xưng hô kiểu Việt chuyển từ bản máy tính (viet_style.js). */
 "use strict";
 (() => {
-  const VERSION = "1.0.0";
+  const VERSION = "1.3.0";
   const $ = s => document.querySelector(s);
   const VS = window.VietStyle;
 
@@ -199,7 +199,26 @@
   const MICLOG = [];        // nhật ký micro (Cài đặt → 🩺) để chụp gửi khi báo lỗi
   function mlog(m) { MICLOG.push(new Date().toTimeString().slice(0, 8) + "  " + m); if (MICLOG.length > 80) MICLOG.shift(); }
   const clearRecTimers = () => { recTimers.forEach(clearTimeout); recTimers = []; clearTimeout(silT); };
-  const useKeyboard = () => !SR || S.listen === "keyboard" || (IOS && iosFails >= 2);
+  // iPhone/iPad mặc định dùng micro của bàn phím (nhận giọng của Apple – luôn chạy); micro trực tiếp của Safari hay lỗi
+  const useKeyboard = () => !SR || S.listen === "keyboard" || (IOS && S.listen !== "direct") || (IOS && iosFails >= 1);
+  let kbSide = null;
+  let logsSent = 0;
+  async function sendMicLog(reason) { // gửi nhật ký micro về Firebase của chủ app để tìm lỗi (tối đa 6 lần/lần mở app)
+    try {
+      if (logsSent >= 6 || !window.PDAuth || !PDAuth.session) return false;
+      logsSent++;
+      const tok = await PDAuth.idToken();
+      const head = `[${reason}] v${VERSION} · ${IOS ? "iPhone/iPad" : "khác"} · ${STANDALONE ? "app màn hình chính" : "trình duyệt"} · ` +
+                   `cách nghe: ${S.listen} · lỗi liên tiếp: ${iosFails}`;
+      const r = await fetch(`https://firestore.googleapis.com/v1/projects/${PDAuth.projectId}/databases/(default)/documents/miclogs`, {
+        method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: {
+          uid: { stringValue: PDAuth.session.uid }, at: { timestampValue: new Date().toISOString() },
+          v: { stringValue: VERSION }, ua: { stringValue: ua.slice(0, 300) },
+          log: { stringValue: (head + "\n" + MICLOG.join("\n")).slice(0, 15000) } } }) });
+      return r.ok;
+    } catch (e) { return false; }
+  }
   const detach = r => { r.onresult = r.onerror = r.onend = r.onstart = r.onaudiostart = r.onspeechstart = null; };
 
   function srError(code, lang) {
@@ -265,13 +284,13 @@
     mlog(`kết thúc: "${text.slice(0, 40)}"${err ? " lỗi " + err : ""}`);
     if (IOS) {
       if (text) iosFails = 0;
-      else if (!info.userStopped && err !== "not-allowed" && err !== "service-not-allowed" && !(err === "no-speech" && !info.heard)) {
+      else if (!info.userStopped && !(err === "no-speech" && !info.heard)) {
+        // lỗi micro trực tiếp của Safari (kể cả lỗi quyền hay gặp khi mở app từ màn hình chính) -> chuyển micro bàn phím
         iosFails++;
-        if (iosFails >= 2) {
-          toast("Micro trực tiếp của Safari đang lỗi – từ giờ app dùng micro của bàn phím: bấm nút 🎙 rồi bấm micro trên " +
-                "bàn phím. Muốn thử lại micro trực tiếp: tắt hẳn app/Safari rồi mở lại.", 10000);
-          return;
-        }
+        sendMicLog("lỗi micro " + (err || "không ra chữ"));
+        toast("Micro trực tiếp của Safari không chạy trên máy này – bấm lại nút 🎙: app sẽ mở bàn phím, bạn bấm nút 🎙 " +
+              "trên bàn phím rồi nói (cách này luôn chạy được).", 10000);
+        return;
       }
     }
     const letters = text.replace(/[\s.,!?;:'"“”‘’()\-–…]/g, "");
@@ -283,14 +302,17 @@
   }
   function setMicState() {
     for (const [id, side] of [["#micMe", "me"], ["#micOther", "other"]]) {
-      const b = $(id), on = rec && recSide === side;
+      const b = $(id), on = rec && recSide === side, kb = kbArmed && kbSide === side;
       b.classList.toggle("rec", !!on);
-      b.querySelector(".lbl").textContent = on ? "ĐANG NGHE… BẤM ĐỂ DỊCH" : side === "me" ? "TÔI NÓI" : "NGƯỜI KIA NÓI";
+      b.classList.toggle("kb", !!kb);
+      b.querySelector(".lbl").textContent = on ? "ĐANG NGHE… BẤM ĐỂ DỊCH" : kb ? "⌨️ NÓI VÀO BÀN PHÍM"
+        : side === "me" ? "TÔI NÓI" : "NGƯỜI KIA NÓI";
     }
   }
   function listen(side) {
     unlockAudio();
     if (recInfo) { stopRec(); return; } // đang nghe -> bấm lần nữa là dịch ngay (không bao giờ treo nút)
+    if (kbArmed && kbSide === side) return endKeyboard(true); // bấm lại cùng nút: dịch chữ đã có / huỷ
     if (useKeyboard()) return keyboardMode(side);
     stopSpeak(); // không để loa đọc lọt vào micro
     if (zombie) { // phiên trước chưa tự kết thúc (hiếm) -> buộc dừng để mở phiên mới
@@ -380,15 +402,32 @@
     if (canRetry(info)) return retry(info);
     finishRec(info);
   }
-  function keyboardMode(side) { // micro của bàn phím iPhone/iPad: luôn chạy được, kể cả khi micro trực tiếp lỗi
+  function keyboardMode(side) { // micro của bàn phím iPhone/iPad: nhận giọng nói của Apple, luôn chạy được
     const code = side === "me" ? S.me : S.other;
+    stopSpeak();
     S.typeDir = side; saveS(); refreshLabels();
     const t = $("#txt");
-    t.value = ""; t.focus();
-    kbArmed = true;
+    t.value = "";
+    t.placeholder = `🎤 Bấm micro trên bàn phím rồi nói ${LANG(code).name.replace(/^Tiếng/, "tiếng")}…`;
+    t.focus(); // trong lúc chạm -> bàn phím mở ra
+    kbArmed = true; kbSide = side;
+    setMicState();
     mlog("chế độ micro bàn phím – " + LANG(code).name);
-    toast(`⌨️ Bấm nút 🎙 trên bàn phím rồi nói ${LANG(code).name}. Ngừng nói 2 giây là app tự dịch.` +
-      (code !== "vi" ? ` Nếu bàn phím không nghe đúng ${LANG(code).name}, bấm 🌐 trên bàn phím để đổi ngôn ngữ.` : ""), 9000);
+    if (!store.get("pd_kb_tip", false) || code !== "vi") {
+      toast(`Bấm nút 🎤 ở hàng dưới cùng của bàn phím rồi nói ${LANG(code).name}. Ngừng nói 2 giây là app tự dịch và đọc to.` +
+        (code !== "vi" ? ` Nếu bàn phím không nghe ra ${LANG(code).name}: bấm 🌐 trên bàn phím để đổi sang ${short(code)}.` : ""), 8000);
+      if (code === "vi") store.set("pd_kb_tip", true);
+    }
+  }
+  function endKeyboard(submit) { // kết thúc chế độ bàn phím: có chữ thì dịch, không thì huỷ
+    const t = $("#txt");
+    kbArmed = false; clearTimeout(kbT);
+    const side = kbSide; kbSide = null;
+    t.placeholder = "Gõ chữ (hoặc dùng micro của bàn phím)…";
+    setMicState();
+    const text = t.value.trim();
+    t.value = ""; t.blur();
+    if (submit && text) handle(side || S.typeDir, text);
   }
   function noSRHelp() {
     if (INAPP) return "Trình duyệt trong Zalo/Facebook không nghe được giọng nói. Bấm ⋯ → Mở bằng trình duyệt (Safari/Chrome).";
@@ -549,18 +588,23 @@
     $("#btnSwap").onclick = () => { [S.me, S.other] = [S.other, S.me]; saveS(); fillLangs(); refreshLabels(); };
     $("#btnDir").onclick = () => { S.typeDir = S.typeDir === "me" ? "other" : "me"; saveS(); refreshLabels(); };
     const submitTyped = () => {
-      kbArmed = false; clearTimeout(kbT);
+      if (kbArmed) return endKeyboard(true);
       const t = $("#txt").value.trim();
       if (!t) return;
       $("#txt").value = ""; $("#txt").blur();
       handle(S.typeDir, t);
     };
     $("#typeForm").onsubmit = e => { e.preventDefault(); unlockAudio(); submitTyped(); };
-    // micro của bàn phím: chữ đọc vào ngừng thay đổi 2 giây -> tự dịch
+    // micro của bàn phím: chữ đọc vào ngừng thay đổi 2 giây -> tự dịch và đọc to
     $("#txt").addEventListener("input", () => {
       if (!kbArmed) return;
       clearTimeout(kbT);
-      kbT = setTimeout(() => { if (kbArmed && $("#txt").value.trim()) submitTyped(); }, 2000);
+      kbT = setTimeout(() => { if (kbArmed && $("#txt").value.trim()) endKeyboard(true); }, 2000);
+    });
+    // đóng bàn phím (bấm ra ngoài): có chữ thì dịch luôn, không có thì thôi
+    $("#txt").addEventListener("blur", () => {
+      if (!kbArmed) return;
+      setTimeout(() => { if (kbArmed && document.activeElement !== $("#txt")) endKeyboard(true); }, 300);
     });
     $("#setListen").onchange = e => { S.listen = e.target.value; iosFails = 0; saveS(); };
     $("#btnMicLog").onclick = () => {
@@ -606,5 +650,5 @@
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   // dùng cho kiểm thử
-  window.PD = { handle, translate, speak, S, LANGS, pron, version: VERSION };
+  window.PD = { handle, translate, speak, S, LANGS, pron, version: VERSION, sendMicLog };
 })();
