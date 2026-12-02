@@ -3,7 +3,7 @@
    (giọng có sẵn của máy hoặc giọng Google). Xưng hô kiểu Việt chuyển từ bản máy tính (viet_style.js). */
 "use strict";
 (() => {
-  const VERSION = "1.3.0";
+  const VERSION = "1.4.0";
   const $ = s => document.querySelector(s);
   const VS = window.VietStyle;
 
@@ -200,7 +200,21 @@
   function mlog(m) { MICLOG.push(new Date().toTimeString().slice(0, 8) + "  " + m); if (MICLOG.length > 80) MICLOG.shift(); }
   const clearRecTimers = () => { recTimers.forEach(clearTimeout); recTimers = []; clearTimeout(silT); };
   // iPhone/iPad mặc định dùng micro của bàn phím (nhận giọng của Apple – luôn chạy); micro trực tiếp của Safari hay lỗi
-  const useKeyboard = () => !SR || S.listen === "keyboard" || (IOS && S.listen !== "direct") || (IOS && iosFails >= 1);
+  // Cách nghe: "record" = app tự ghi âm, nhận chữ qua Google (chạy mọi máy, không cần "Đọc chính tả" của Apple);
+  // "direct" = nhận giọng của trình duyệt (Chrome Android rất tốt; Safari iPhone/iPad hay lỗi); "keyboard" = micro bàn phím.
+  const CAN_RECORD = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+                        (window.AudioContext || window.webkitAudioContext));
+  function listenMode() {
+    const m = S.listen || "auto";
+    if (m === "keyboard") return "keyboard";
+    if (m === "record") return CAN_RECORD ? "record" : "keyboard";
+    if (m === "direct") return SR && !(IOS && iosFails >= 1) ? "direct" : CAN_RECORD ? "record" : "keyboard";
+    // tự động: iPhone/iPad -> ghi âm; máy khác -> trình duyệt nghe trực tiếp, lỗi thì ghi âm
+    if (IOS || !SR || directFails >= 1) return CAN_RECORD ? "record" : "keyboard";
+    return "direct";
+  }
+  let directFails = 0;
+  const useKeyboard = () => listenMode() === "keyboard";
   let kbSide = null;
   let logsSent = 0;
   async function sendMicLog(reason) { // gửi nhật ký micro về Firebase của chủ app để tìm lỗi (tối đa 6 lần/lần mở app)
@@ -288,10 +302,12 @@
         // lỗi micro trực tiếp của Safari (kể cả lỗi quyền hay gặp khi mở app từ màn hình chính) -> chuyển micro bàn phím
         iosFails++;
         sendMicLog("lỗi micro " + (err || "không ra chữ"));
-        toast("Micro trực tiếp của Safari không chạy trên máy này – bấm lại nút 🎙: app sẽ mở bàn phím, bạn bấm nút 🎙 " +
-              "trên bàn phím rồi nói (cách này luôn chạy được).", 10000);
+        toast("Micro trực tiếp của Safari không chạy trên máy này – bấm lại nút 🎙: app sẽ tự ghi âm rồi nhận chữ qua Google.", 8000);
         return;
       }
+    } else if (!text && err && !["no-speech", "aborted"].includes(err)) {
+      directFails++; // trình duyệt nghe trực tiếp lỗi -> lần sau tự chuyển sang ghi âm
+      if (CAN_RECORD) { toast("Trình duyệt không nghe được – bấm lại nút 🎙: app sẽ tự ghi âm rồi nhận chữ qua Google.", 7000); return; }
     }
     const letters = text.replace(/[\s.,!?;:'"“”‘’()\-–…]/g, "");
     // chữ Latin/Việt cần ít nhất 2 chữ cái; chữ Trung/Nhật/Hàn/Thái… 1 chữ cũng có nghĩa
@@ -302,18 +318,154 @@
   }
   function setMicState() {
     for (const [id, side] of [["#micMe", "me"], ["#micOther", "other"]]) {
-      const b = $(id), on = rec && recSide === side, kb = kbArmed && kbSide === side;
+      const b = $(id), on = (rec && recSide === side) || (recA && recA.side === side), kb = kbArmed && kbSide === side;
       b.classList.toggle("rec", !!on);
       b.classList.toggle("kb", !!kb);
       b.querySelector(".lbl").textContent = on ? "ĐANG NGHE… BẤM ĐỂ DỊCH" : kb ? "⌨️ NÓI VÀO BÀN PHÍM"
         : side === "me" ? "TÔI NÓI" : "NGƯỜI KIA NÓI";
     }
   }
+  // ------------------------------------------------------------------ GHI ÂM + NHẬN CHỮ QUA GOOGLE (mọi máy)
+  const SVC = "https://script.google.com/macros/s/AKfycbzar3wz3MzsxjiLplcQjwiGeL1PQqd0JChIU_bUqX8hCky1cQEQFOVBOQGi6cFeD_tx/exec";
+  let recA = null; // phiên ghi âm đang chạy
+  const liveText = t => { if (liveEl) liveEl.querySelector(".trans").textContent = t; };
+  function startRecord(side) {
+    const code = side === "me" ? S.me : S.other;
+    stopSpeak();
+    const st = { side, code, chunks: [], len: 0, voiced: false, voiceMs: 0, lastVoice: 0, noise: [], t0: 0, done: false };
+    recA = st;
+    liveEl = addLive(side, code);
+    liveText("Đang mở micro…");
+    setMicState();
+    try { // tạo + bật bộ xử lý âm thanh ngay trong lúc chạm (iPhone bắt buộc)
+      const AC = window.AudioContext || window.webkitAudioContext;
+      st.ctx = new AC();
+      if (st.ctx.resume) st.ctx.resume();
+    } catch (e) { return failRecord(st, "Máy không mở được bộ xử lý âm thanh."); }
+    mlog(`ghi âm – ${LANG(code).sr}`);
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true,
+                                                   autoGainControl: true } })
+      .then(stream => {
+        st.stream = stream;
+        if (recA !== st || st.done) return releaseRecord(st);
+        const src = st.ctx.createMediaStreamSource(stream);
+        const proc = st.ctx.createScriptProcessor(4096, 1, 1);
+        st.sr = st.ctx.sampleRate; st.src = src; st.proc = proc; st.t0 = performance.now();
+        proc.onaudioprocess = ev => {
+          const out = ev.outputBuffer.getChannelData(0); out.fill(0); // không phát ngược ra loa
+          if (st.done) return;
+          const d = ev.inputBuffer.getChannelData(0);
+          st.chunks.push(new Float32Array(d)); st.len += d.length;
+          vadStep(st, d, d.length / st.sr * 1000);
+        };
+        src.connect(proc); proc.connect(st.ctx.destination);
+        liveText("🔴 Đang nghe… cứ nói, ngừng là tự dịch");
+        st.timers = [
+          setTimeout(() => { if (!st.voiced) finishRecord(st, "no-speech"); }, 8000), // 8 giây không nói gì
+          setTimeout(() => finishRecord(st), 25000)];                               // tối đa 25 giây/câu
+      })
+      .catch(e => {
+        mlog("getUserMedia lỗi: " + (e && e.name));
+        failRecord(st, e && e.name === "NotAllowedError"
+          ? (IOS ? "Chưa cho phép micro: Cài đặt → Safari → Micro → Cho phép (hoặc bấm “Cho phép” khi máy hỏi), rồi thử lại."
+                 : "Chưa cho phép micro: bấm biểu tượng ổ khoá cạnh địa chỉ trang → Micro → Cho phép, rồi thử lại.")
+          : "Không mở được micro (đang có cuộc gọi hoặc app khác dùng micro?).");
+      });
+  }
+  function vadStep(st, d, ms) { // nhận biết lúc bắt đầu / ngừng nói theo độ lớn âm thanh
+    let s = 0;
+    for (let i = 0; i < d.length; i++) s += d[i] * d[i];
+    const rms = Math.sqrt(s / d.length), now = performance.now();
+    if (now - st.t0 < 500) { st.noise.push(rms); return; }
+    const floor = st.noise.length ? st.noise.reduce((a, b) => a + b, 0) / st.noise.length : 0.005;
+    const thr = Math.max(0.012, floor * 3);
+    if (rms > thr) { st.voiceMs += ms; st.lastVoice = now; if (st.voiceMs > 150) st.voiced = true; }
+    if (liveEl && st.voiced) liveText("🔴 Đang nghe… " + "▮".repeat(Math.min(12, Math.round(rms / thr * 3))));
+    const pause = Math.max(1.2, Math.min(2.5, (S.silence || 2) * 0.75)) * 1000;
+    if (st.voiced && now - st.lastVoice > pause) finishRecord(st);
+  }
+  function releaseRecord(st) { // tắt micro thật sự (hết chấm cam trên iPhone)
+    (st.timers || []).forEach(clearTimeout);
+    try { st.proc && (st.proc.onaudioprocess = null, st.proc.disconnect()); } catch (e) { /* */ }
+    try { st.src && st.src.disconnect(); } catch (e) { /* */ }
+    try { st.stream && st.stream.getTracks().forEach(t => t.stop()); } catch (e) { /* */ }
+    try { st.ctx && st.ctx.close(); } catch (e) { /* */ }
+  }
+  function failRecord(st, msg) {
+    st.done = true; releaseRecord(st);
+    if (recA === st) recA = null;
+    if (liveEl) { liveEl.remove(); liveEl = null; }
+    setMicState();
+    toast(msg, 9000);
+  }
+  async function finishRecord(st, reason) {
+    if (st.done) return;
+    st.done = true;
+    releaseRecord(st);
+    if (recA === st) recA = null;
+    setMicState();
+    mlog(`hết ghi âm: ${Math.round(st.len / (st.sr || 48000) * 10) / 10}s, có tiếng=${st.voiced}${reason ? ", " + reason : ""}`);
+    if (!st.voiced) {
+      if (liveEl) { liveEl.remove(); liveEl = null; }
+      return toast("Không nghe thấy tiếng nói – bấm lại và nói gần micro hơn.", 4000);
+    }
+    const live = liveEl; liveEl = null;
+    if (live) live.querySelector(".trans").textContent = "⏳ Đang nhận chữ…";
+    try {
+      const text = await sttServer(toPcm16(st), LANG(st.code).sr);
+      if (live) live.remove();
+      mlog("nhận chữ: " + text.slice(0, 50));
+      if (text) handle(st.side, text);
+      else toast("Không nghe rõ – bấm lại và nói chậm, rõ hơn.", 4000);
+    } catch (e) {
+      if (live) live.remove();
+      mlog("nhận chữ lỗi: " + e.message);
+      toast(e.message === "unauthorized" ? "Tài khoản chưa được duyệt hoặc đã hết phiên – đăng nhập lại."
+        : /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? "Không có mạng – nhận giọng nói cần Internet."
+          : "Lỗi nhận giọng nói (" + e.message + ") – thử lại.", 6000);
+    }
+  }
+  function toPcm16(st) { // ghép, đổi về 16 kHz, 16 bit
+    const all = new Float32Array(st.len);
+    let o = 0;
+    for (const c of st.chunks) { all.set(c, o); o += c.length; }
+    const ratio = st.sr / 16000, n = Math.floor(all.length / ratio), out = new Int16Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(i * ratio), b = Math.min(all.length, Math.floor((i + 1) * ratio));
+      let s = 0;
+      for (let j = a; j < b; j++) s += all[j];
+      const v = s / Math.max(1, b - a);
+      out[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+    }
+    return new Uint8Array(out.buffer);
+  }
+  function b64(bytes) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  async function sttServer(pcm, lang) {
+    if (!window.PDAuth || !PDAuth.session) throw new Error("unauthorized");
+    const token = await PDAuth.idToken();
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), 30000);
+    try {
+      const r = await fetch(SVC, { method: "POST", signal: c.signal,
+        body: JSON.stringify({ action: "stt", lang, token, audio: b64(pcm) }) }); // text/plain: không cần hỏi CORS trước
+      const j = await r.json();
+      if (j.error) throw new Error(j.error);
+      return (j.text || "").trim();
+    } finally { clearTimeout(t); }
+  }
+
   function listen(side) {
     unlockAudio();
+    if (recA) { const st = recA; if (st.side === side || st.voiced) return finishRecord(st); failRecord(st, "Đã huỷ."); }
     if (recInfo) { stopRec(); return; } // đang nghe -> bấm lần nữa là dịch ngay (không bao giờ treo nút)
     if (kbArmed && kbSide === side) return endKeyboard(true); // bấm lại cùng nút: dịch chữ đã có / huỷ
-    if (useKeyboard()) return keyboardMode(side);
+    const mode = listenMode();
+    if (mode === "keyboard") return keyboardMode(side);
+    if (mode === "record") return startRecord(side);
     stopSpeak(); // không để loa đọc lọt vào micro
     if (zombie) { // phiên trước chưa tự kết thúc (hiếm) -> buộc dừng để mở phiên mới
       mlog("phiên trước chưa kết thúc – buộc dừng");
