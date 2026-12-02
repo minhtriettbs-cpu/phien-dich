@@ -413,10 +413,12 @@
     kbArmed = true; kbSide = side;
     setMicState();
     mlog("chế độ micro bàn phím – " + LANG(code).name);
-    if (!store.get("pd_kb_tip", false) || code !== "vi") {
-      toast(`Bấm nút 🎤 ở hàng dưới cùng của bàn phím rồi nói ${LANG(code).name}. Ngừng nói 2 giây là app tự dịch và đọc to.` +
-        (code !== "vi" ? ` Nếu bàn phím không nghe ra ${LANG(code).name}: bấm 🌐 trên bàn phím để đổi sang ${short(code)}.` : ""), 8000);
-      if (code === "vi") store.set("pd_kb_tip", true);
+    if ((store.get("pd_kb_tip2", 0) || 0) < 3 || code !== "vi") {
+      toast(`Bấm nút 🎤 của bàn phím (iPhone đời mới: góc dưới bên PHẢI, nằm dưới bàn phím) rồi nói ${LANG(code).name}. ` +
+        `Ngừng nói 2 giây là app tự dịch và đọc to. Không thấy nút 🎤: Cài đặt → Cài đặt chung → Bàn phím → bật "Đọc chính tả" ` +
+        `và dùng bàn phím của Apple (không dùng Laban Key/Gboard).` +
+        (code !== "vi" ? ` Nếu bàn phím không nghe ra ${LANG(code).name}: bấm 🌐 trên bàn phím để đổi sang ${short(code)}.` : ""), 12000);
+      if (code === "vi") store.set("pd_kb_tip2", (store.get("pd_kb_tip2", 0) || 0) + 1); // nhắc 3 lần đầu
     }
   }
   function endKeyboard(submit) { // kết thúc chế độ bàn phím: có chữ thì dịch, không thì huỷ
