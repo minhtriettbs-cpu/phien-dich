@@ -3,7 +3,7 @@
    (giọng có sẵn của máy hoặc giọng Google). Xưng hô kiểu Việt chuyển từ bản máy tính (viet_style.js). */
 "use strict";
 (() => {
-  const VERSION = "1.4.1";
+  const VERSION = "1.4.2";
   const $ = s => document.querySelector(s);
   const VS = window.VietStyle;
 
@@ -38,6 +38,11 @@
   const IOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const INAPP = /FBAN|FBAV|Instagram|Zalo|Line\/|MicroMessenger|TikTok/i.test(ua);
   const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (S.mig !== 2) { // bản 1.4.2: bỏ cài đặt cũ gây lỗi (micro bàn phím cần Đọc chính tả; danh sách giọng "câm" ghi nhầm)
+    if (S.listen === "keyboard") S.listen = "auto";
+    try { localStorage.removeItem("pd_badv"); } catch (e) { /* */ }
+    S.mig = 2; saveS();
+  }
 
   // ------------------------------------------------------------------ thông báo ngắn
   let toastT;
@@ -127,13 +132,26 @@
   function pickVoice(code) {
     const l = LANG(code), want = l.sr.toLowerCase(), base = want.split("-")[0];
     const norm = v => (v.lang || "").toLowerCase().replace("_", "-");
-    const list = voices.filter(v => norm(v).split("-")[0] === base && !badVoices.has(v.name));
-    // ưu tiên: giọng tự nhiên/chất lượng cao > giọng nằm sẵn trong máy (ổn định) > đúng vùng (en-US…)
+    const all = voices.filter(v => norm(v).split("-")[0] === base && !badVoices.has(v.name));
+    // iPhone/iPad/Mac có sẵn các giọng "vui" (Albert, Fred, Bubbles, Trinoids…) nghe như nghẹt mũi/robot -> không dùng
+    const good = all.filter(v => !isOddVoice(v));
+    const list = good.length ? good : all;
+    // ưu tiên: giọng tự nhiên/chất lượng cao > giọng mặc định của máy > giọng quen thuộc > nằm sẵn trong máy > đúng vùng
     // (giọng online của Chrome hay bị treo không ra tiếng; giọng "Natural" online của Edge thì tốt)
-    const score = v => (/natural|neural|premium|enhanced/i.test(v.name) ? 4 : 0) + (v.localService ? 2 : 0) +
-      (norm(v) === want ? 1 : 0);
+    const score = v => (/natural|neural|premium|enhanced|siri/i.test(v.name + " " + (v.voiceURI || "")) ? 8 : 0) +
+      (v.default ? 3 : 0) + (NICE_VOICES.test(v.name) ? 2 : 0) + (v.localService ? 2 : 0) + (norm(v) === want ? 1 : 0);
     return list.slice().sort((a, b) => score(b) - score(a))[0] || null;
   }
+  const NICE_VOICES = /^(samantha|alex|daniel|karen|moira|tessa|aaron|nicky|serena|arthur|martha|catherine|gordon|rishi|linh)\b/i;
+  function isOddVoice(v) {
+    return /^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley|hysterical|deranged|pipe organ)\b/i
+      .test(v.name) || /speech\.synthesis\.voice|eloquence/i.test(v.voiceURI || "");
+  }
+  // iPhone/iPad: sau khi bật micro, Safari để loa ở chế độ "gọi điện" (tiếng nhỏ, đục) -> trả về chế độ phát nhạc
+  function audioMode(type) {
+    try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* máy cũ không hỗ trợ */ }
+  }
+  audioMode("playback");
   let speakId = 0;
   function stopSpeak() {
     speakId++;
@@ -191,8 +209,8 @@
       if (started || id !== speakId) return;
       mlog(`giọng đọc "${v ? v.name : LANG(code).sr}" không phát ra tiếng -> đổi giọng`);
       try { speechSynthesis.cancel(); } catch (e) { /* */ }
-      if (v) markBad(v);
-      const v2 = pickVoice(code);
+      if (v && !IOS) markBad(v); // iPhone/iPad: giọng trong máy chỉ chậm chứ không hỏng -> không ghi nhớ
+      const v2 = IOS ? null : pickVoice(code);
       if (v2 && v2 !== v) return deviceSpeak(chunks, v2, code, id, text);
       if (!IOS) return googleSpeak(text, null, code, id);
       if (v) deviceSpeak(chunks, null, code, id, null); // iPhone/iPad: để máy tự chọn giọng
@@ -375,6 +393,7 @@
       if (st.ctx.resume) st.ctx.resume();
     } catch (e) { return failRecord(st, "Máy không mở được bộ xử lý âm thanh."); }
     mlog(`ghi âm – ${LANG(code).sr}`);
+    audioMode("play-and-record");
     navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true,
                                                    autoGainControl: true } })
       .then(stream => {
@@ -422,6 +441,7 @@
     try { st.src && st.src.disconnect(); } catch (e) { /* */ }
     try { st.stream && st.stream.getTracks().forEach(t => t.stop()); } catch (e) { /* */ }
     try { st.ctx && st.ctx.close(); } catch (e) { /* */ }
+    audioMode("playback"); // trả loa về chế độ phát bình thường -> giọng đọc rõ, to
   }
   function failRecord(st, msg) {
     st.done = true; releaseRecord(st);

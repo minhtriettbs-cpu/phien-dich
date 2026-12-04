@@ -1,6 +1,6 @@
 /* Service worker: lưu sẵn giao diện để mở app nhanh, mở được cả khi mạng chập chờn.
    Ưu tiên bản mới trên mạng (cập nhật tự đến), mất mạng thì dùng bản đã lưu. Không lưu gì của dịch/giọng đọc. */
-const CACHE = "pd-web-v10";
+const CACHE = "pd-web-v11";
 const SHELL = ["./", "index.html", "style.css", "app.js", "viet_style.js", "auth.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
