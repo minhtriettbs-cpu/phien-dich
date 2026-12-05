@@ -3,7 +3,7 @@
    (giọng có sẵn của máy hoặc giọng Google). Xưng hô kiểu Việt chuyển từ bản máy tính (viet_style.js). */
 "use strict";
 (() => {
-  const VERSION = "1.4.2";
+  const VERSION = "1.5.0";
   const $ = s => document.querySelector(s);
   const VS = window.VietStyle;
 
@@ -28,7 +28,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* chế độ riêng tư */ } },
   };
   const DEF = { me: "vi", other: "en", style: VS.DEFAULT_STYLE, speak: true, voice: "auto", rate: 1, silence: 2, font: 1,
-                typeDir: "me", listen: "auto" };
+                typeDir: "me", listen: "auto", callReadMine: true };
   const S = Object.assign({}, DEF, store.get("pd_settings", {}));
   let HIST = store.get("pd_hist", []);
   const saveS = () => store.set("pd_settings", S);
@@ -152,14 +152,26 @@
     try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* máy cũ không hỗ trợ */ }
   }
   audioMode("playback");
-  let speakId = 0;
+  let speakId = 0, audioBusy = false;
   function stopSpeak() {
-    speakId++;
+    speakId++; audioBusy = false;
     try { speechSynthesis.cancel(); } catch (e) { /* không hỗ trợ */ }
     try { player.pause(); } catch (e) { /* */ }
   }
+  function isSpeaking() {
+    try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) return true; } catch (e) { /* */ }
+    return audioBusy;
+  }
   function speak(text, code, force) {
     if ((!S.speak && !force) || !text) return;
+    if (CALL.on && !force) { // chế độ cuộc gọi: đọc lần lượt từng bản dịch, không cắt ngang nhau
+      if (code === S.me && !S.callReadMine) return; // chỉ hiện chữ bản dịch sang tiếng của tôi
+      CALL.queue.push([text, code]);
+      return pumpSpeech();
+    }
+    speakNow(text, code);
+  }
+  function speakNow(text, code) {
     stopSpeak();
     const id = speakId, v = "speechSynthesis" in window ? pickVoice(code) : null;
     // iPhone/iPad: KHÔNG phát qua thẻ <audio> – lỗi WebKit 321436: sau khi <audio> phát, nhận giọng nói của Safari
@@ -174,21 +186,24 @@
   }
   function googleSpeak(text, v, code, id) {
     const chunks = split(text, 180);
+    audioBusy = true;
     (async () => {
-      for (const c of chunks) {
-        if (id !== speakId) return;
-        player.src = "https://translate.google.com/translate_tts?" +
-          new URLSearchParams({ ie: "UTF-8", client: "tw-ob", tl: LANG(code).g, q: c });
-        player.playbackRate = S.rate;
-        try {
-          await player.play();
-          await new Promise(res => { player.onended = res; player.onerror = res; player.onpause = res; });
-        } catch (e) {
-          if (v && id === speakId) return deviceSpeak(split(text, 220), v, code, id, null); // Google chặn -> giọng máy
-          toast("Không phát được giọng đọc – kiểm tra âm lượng / chế độ im lặng.");
-          return;
+      try {
+        for (const c of chunks) {
+          if (id !== speakId) return;
+          player.src = "https://translate.google.com/translate_tts?" +
+            new URLSearchParams({ ie: "UTF-8", client: "tw-ob", tl: LANG(code).g, q: c });
+          player.playbackRate = S.rate;
+          try {
+            await player.play();
+            await new Promise(res => { player.onended = res; player.onerror = res; player.onpause = res; });
+          } catch (e) {
+            if (v && id === speakId) return deviceSpeak(split(text, 220), v, code, id, null); // Google chặn -> giọng máy
+            toast("Không phát được giọng đọc – kiểm tra âm lượng / chế độ im lặng.");
+            return;
+          }
         }
-      }
+      } finally { if (id === speakId) audioBusy = false; }
     })();
   }
   let liveU = []; // giữ tham chiếu (Chrome hay "quên" câu đang đọc -> không báo xong, không đọc tiếp)
@@ -432,7 +447,7 @@
     const thr = Math.max(0.012, floor * 3);
     if (rms > thr) { st.voiceMs += ms; st.lastVoice = now; if (st.voiceMs > 150) st.voiced = true; }
     if (liveEl && st.voiced) liveText("🔴 Đang nghe… " + "▮".repeat(Math.min(12, Math.round(rms / thr * 3))));
-    const pause = Math.max(1.2, Math.min(2.5, (S.silence || 2) * 0.75)) * 1000;
+    const pause = Math.max(0.9, Math.min(2.5, (S.silence || 2) * 0.5)) * 1000; // mặc định 1 giây im lặng là dịch
     if (st.voiced && now - st.lastVoice > pause) finishRecord(st);
   }
   function releaseRecord(st) { // tắt micro thật sự (hết chấm cam trên iPhone)
@@ -508,6 +523,198 @@
       if (j.error) throw new Error(j.error);
       return (j.text || "").trim();
     } finally { clearTimeout(t); }
+  }
+
+  // ------------------------------------------------------------------ CHẾ ĐỘ CUỘC GỌI (rảnh tay)
+  // Bật loa ngoài cuộc gọi, đặt máy chạy app cạnh điện thoại: app nghe liên tục, tự cắt từng câu khi người nói ngừng,
+  // tự nhận ra câu đó là tiếng của ai (gửi nhận chữ cùng lúc 2 ngôn ngữ, chọn kết quả chắc nhất), dịch và đọc to để người
+  // bên kia nghe qua micro cuộc gọi. Lúc app đang đọc thì bỏ qua tiếng thu được (không tự dịch lại tiếng của chính mình).
+  const CALL = { on: false, st: null, queue: [], chain: Promise.resolve(), quietUntil: 0, pending: 0, wake: null, pumpT: 0,
+                 shown: "" };
+  const CALL_PAUSE = 700;    // ngừng nói 0,7 giây là cắt câu, gửi dịch ngay
+  const CALL_MAXSEG = 12000; // câu dài quá 12 giây thì cắt bớt để dịch kịp
+  function pumpSpeech() {
+    clearTimeout(CALL.pumpT);
+    if (!CALL.queue.length) return;
+    if (isSpeaking()) { CALL.pumpT = setTimeout(pumpSpeech, 150); return; }
+    const [t, c] = CALL.queue.shift();
+    speakNow(t, c);
+    CALL.pumpT = setTimeout(pumpSpeech, 300);
+  }
+  async function startCall() {
+    if (CALL.on) return;
+    if (!CAN_RECORD) return toast("Máy/trình duyệt này không ghi âm được – hãy dùng Chrome hoặc Safari bản mới.", 7000);
+    unlockAudio(); stopSpeak();
+    if (recA) failRecord(recA, "Đã chuyển sang chế độ cuộc gọi.");
+    if (recInfo) stopRec();
+    if (kbArmed) endKeyboard(false);
+    const st = { pre: [], preLen: 0, seg: null, floor: 0.006, voiceMs: 0, lastVoice: 0, sr: 48000 };
+    CALL.on = true; CALL.st = st; CALL.queue = []; CALL.pending = 0; CALL.quietUntil = 0;
+    document.body.classList.add("calling");
+    callStatus("Đang mở micro…", true);
+    try { // tạo bộ xử lý âm thanh ngay trong lúc chạm (iPhone bắt buộc)
+      const AC = window.AudioContext || window.webkitAudioContext;
+      st.ctx = new AC();
+      if (st.ctx.resume) st.ctx.resume();
+    } catch (e) { stopCall(); return toast("Máy không mở được bộ xử lý âm thanh.", 6000); }
+    audioMode("play-and-record");
+    warmServer();
+    try {
+      st.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true,
+                                                                      noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      stopCall();
+      return toast(e && e.name === "NotAllowedError"
+        ? (IOS ? "Chưa cho phép micro: Cài đặt → Safari → Micro → Cho phép, rồi thử lại."
+               : "Chưa cho phép micro: bấm biểu tượng ổ khoá cạnh địa chỉ trang → Micro → Cho phép, rồi thử lại.")
+        : "Không mở được micro – máy đang gọi điện trên chính máy này? Hãy chạy app trên một máy khác đặt cạnh điện thoại.", 10000);
+    }
+    if (CALL.st !== st) return releaseRecord(st);
+    st.sr = st.ctx.sampleRate;
+    st.src = st.ctx.createMediaStreamSource(st.stream);
+    st.proc = st.ctx.createScriptProcessor(2048, 1, 1);
+    st.proc.onaudioprocess = ev => {
+      ev.outputBuffer.getChannelData(0).fill(0); // không phát ngược ra loa
+      callStep(st, ev.inputBuffer.getChannelData(0));
+    };
+    st.src.connect(st.proc); st.proc.connect(st.ctx.destination);
+    lockScreen(true);
+    mlog("bắt đầu chế độ cuộc gọi");
+    callStatus("", true);
+  }
+  function stopCall() {
+    const st = CALL.st;
+    CALL.on = false; CALL.st = null; CALL.queue = [];
+    clearTimeout(CALL.pumpT);
+    if (st) releaseRecord(st);
+    lockScreen(false);
+    document.body.classList.remove("calling");
+    if (st) mlog("dừng chế độ cuộc gọi");
+  }
+  function callStep(st, d) { // mỗi ~40 ms âm thanh: nhận biết bắt đầu / ngừng nói, cắt câu
+    if (!CALL.on || CALL.st !== st) return;
+    const now = performance.now(), ms = d.length / st.sr * 1000;
+    let s = 0;
+    for (let i = 0; i < d.length; i++) s += d[i] * d[i];
+    const rms = Math.sqrt(s / d.length), thr = Math.max(0.012, st.floor * 3);
+    if (isSpeaking()) CALL.quietUntil = now + 350;
+    if (now < CALL.quietUntil) { // app đang đọc bản dịch: không thu (tránh tự dịch lại tiếng loa)
+      if (st.seg) { const g = st.seg; st.seg = null; sendSeg(st, g, true); }
+      st.pre = []; st.preLen = 0; st.voiceMs = 0;
+      callMeter(0);
+      return callStatus();
+    }
+    const chunk = new Float32Array(d);
+    callMeter(rms / thr);
+    if (!st.seg) {
+      st.pre.push(chunk); st.preLen += chunk.length; // giữ 0,4 giây ngay trước lúc nói để không mất âm đầu
+      while (st.pre.length > 1 && st.preLen - st.pre[0].length > st.sr * 0.4) st.preLen -= st.pre.shift().length;
+      if (rms > thr) {
+        st.voiceMs += ms;
+        if (st.voiceMs >= 120) {
+          st.seg = { chunks: st.pre, len: st.preLen, voiced: st.voiceMs, t0: now };
+          st.pre = []; st.preLen = 0; st.lastVoice = now;
+        }
+      } else { st.voiceMs = 0; st.floor = st.floor * 0.95 + rms * 0.05; } // tiếng ồn nền thay đổi -> tự chỉnh ngưỡng
+      return callStatus();
+    }
+    const g = st.seg;
+    g.chunks.push(chunk); g.len += chunk.length;
+    if (rms > thr) { st.lastVoice = now; g.voiced += ms; }
+    if (now - st.lastVoice > CALL_PAUSE || now - g.t0 > CALL_MAXSEG) {
+      st.seg = null; st.voiceMs = 0;
+      sendSeg(st, g, now - st.lastVoice > CALL_PAUSE);
+    }
+    callStatus();
+  }
+  function sendSeg(st, g, trimTail) {
+    if (g.voiced < 250) return; // tiếng động ngắn (ho, gõ bàn…) -> bỏ
+    const all = new Float32Array(g.len);
+    let o = 0;
+    for (const c of g.chunks) { all.set(c, o); o += c.length; }
+    const keep = trimTail ? Math.max(1, g.len - Math.floor(st.sr * (CALL_PAUSE - 250) / 1000)) : g.len; // bỏ đoạn im cuối
+    const pcm = toPcm16({ chunks: [all.subarray(0, keep)], len: keep, sr: st.sr });
+    const codes = [S.me, S.other];
+    $("#empty").hidden = true;
+    const ph = document.createElement("div");
+    ph.className = "msg live";
+    ph.innerHTML = `<div class="trans dots">⏳ Đang nhận chữ</div>`;
+    chat.appendChild(ph); scrollEnd();
+    CALL.pending++;
+    const t0 = performance.now();
+    const p = sttMulti(pcm, codes.map(c => LANG(c).sr)).then(r => pickResult(r, codes), e => ({ error: e }));
+    // nhận chữ chạy song song; dịch + đọc theo đúng thứ tự người nói
+    CALL.chain = CALL.chain.then(() => p).then(async r => {
+      ph.remove();
+      if (!r) return;
+      if (r.error) {
+        const m = r.error.message || "";
+        mlog("cuộc gọi – nhận chữ lỗi: " + m);
+        if (m === "unauthorized") { stopCall(); toast("Tài khoản chưa được duyệt hoặc đã hết phiên – đăng nhập lại.", 7000); }
+        else toast(/Failed to fetch|NetworkError|Load failed|abort/i.test(m) ? "Mạng chậm – bỏ qua 1 câu." : "Lỗi nhận giọng nói (" + m + ").", 3000);
+        return;
+      }
+      mlog(`cuộc gọi – ${r.code}: "${r.text.slice(0, 40)}" (${Math.round(performance.now() - t0)} ms)`);
+      await handle(r.code === S.me ? "me" : "other", r.text, r.code, r.code === S.me ? S.other : S.me);
+    }).catch(() => {}).finally(() => { CALL.pending--; callStatus(); });
+  }
+  // chữ đặc trưng của từng ngôn ngữ: giúp chọn đúng khi 2 kết quả nhận chữ cùng "chắc chắn"
+  const SCRIPT = { vi: /[ăâđêôơưạảãáàặẳẵắằậẩẫấầẹẻẽéèệểễếềịỉĩíìọỏõóòộổỗốồợởỡớờụủũúùựửữứừỵỷỹýỳ]/i,
+    zh: /[一-鿿]/, "zh-TW": /[一-鿿]/, ja: /[぀-ヿ一-鿿]/, ko: /[가-힯]/,
+    th: /[฀-๿]/, km: /[ក-៿]/, lo: /[຀-໿]/, hi: /[ऀ-ॿ]/, ru: /[Ѐ-ӿ]/,
+    uk: /[Ѐ-ӿ]/, ar: /[؀-ۿ]/ };
+  function pickResult(res, codes) {
+    const cand = (res || []).map((r, i) => ({ code: codes[i], text: String(r.text || "").trim(), conf: +r.conf || 0 }))
+      .filter(c => c.code && c.text);
+    if (!cand.length) return null;
+    const score = c => {
+      let s = c.conf;
+      const re = SCRIPT[c.code];
+      if (re) s += re.test(c.text) ? 0.35 : (c.text.split(/\s+/).length > 2 ? -0.35 : 0);
+      return s;
+    };
+    return cand.sort((a, b) => score(b) - score(a))[0];
+  }
+  async function sttMulti(pcm, langs) {
+    if (!window.PDAuth || !PDAuth.session) throw new Error("unauthorized");
+    const token = await PDAuth.idToken();
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), 20000);
+    try {
+      const r = await fetch(SVC, { method: "POST", signal: c.signal,
+        body: JSON.stringify({ action: "stt", langs, token, audio: b64(pcm) }) });
+      const j = await r.json();
+      if (j.error) throw new Error(j.error);
+      return j.results || [{ text: j.text || "", conf: 0 }]; // máy chủ cũ: chỉ 1 ngôn ngữ
+    } finally { clearTimeout(t); }
+  }
+  let warmAt = 0;
+  async function warmServer() { // "đánh thức" máy chủ nhận chữ trước để câu đầu tiên dịch nhanh hơn
+    if (Date.now() - warmAt < 5 * 60000 || !window.PDAuth || !PDAuth.session) return;
+    warmAt = Date.now();
+    try { const token = await PDAuth.idToken(); fetch(SVC, { method: "POST", body: JSON.stringify({ action: "ping", token }) }).catch(() => {}); }
+    catch (e) { /* */ }
+  }
+  function callMeter(x) {
+    const m = $("#callMeter");
+    if (m) m.style.width = Math.min(100, Math.round(x * 35)) + "%";
+  }
+  function callStatus(msg, force) {
+    const t = msg || (!CALL.st || !CALL.st.stream ? "Đang mở micro…"
+      : isSpeaking() ? "🔊 Đang đọc bản dịch…"
+        : CALL.st.seg ? "🔴 Đang nghe câu nói…" : CALL.pending ? "⏳ Đang dịch…" : "🎧 Đang nghe – cứ nói, ngừng là dịch");
+    if (t === CALL.shown && !force) return;
+    CALL.shown = t;
+    const el = $("#callStatus");
+    if (el) el.textContent = t;
+  }
+  async function lockScreen(on) { // giữ màn hình sáng trong lúc phiên dịch cuộc gọi
+    try {
+      if (on && "wakeLock" in navigator && !CALL.wake) {
+        CALL.wake = await navigator.wakeLock.request("screen");
+        CALL.wake.addEventListener("release", () => { CALL.wake = null; });
+      } else if (!on && CALL.wake) { const w = CALL.wake; CALL.wake = null; await w.release(); }
+    } catch (e) { /* máy không hỗ trợ */ }
   }
 
   function listen(side) {
@@ -723,6 +930,7 @@
     $("#micOtherLang").textContent = LANG(S.other).name;
     $("#btnDir").textContent = S.typeDir === "me" ? `${short(S.me)} → ${short(S.other)}` : `${short(S.other)} → ${short(S.me)}`;
     document.documentElement.style.setProperty("--fs", S.font);
+    if ($("#callMeLang")) { $("#callMeLang").textContent = short(S.me); $("#callOtherLang").textContent = short(S.other); }
   }
   function openSettings() {
     $("#setStyle").innerHTML = Object.keys(VS.ADDRESS_STYLES).map(k => `<option>${esc(k)}</option>`).join("");
@@ -847,11 +1055,22 @@
     document.addEventListener("touchend", unlockAudio, { once: true, passive: true });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && recInfo) { const info = recInfo; try { info.r.abort(); } catch (e) { /* */ } setTimeout(() => finishRec(info), 800); }
+      if (!document.hidden && CALL.on && CALL.st) { // quay lại app: bật lại bộ xử lý âm thanh + giữ màn hình sáng
+        try { CALL.st.ctx.resume(); } catch (e) { /* */ }
+        lockScreen(true);
+      }
     });
+    // chế độ cuộc gọi
+    $("#btnCall").onclick = () => { if (CALL.on) stopCall(); else startCall(); };
+    $("#callStop").onclick = stopCall;
+    $("#callReadMine").checked = S.callReadMine;
+    $("#callReadMine").onchange = e => { S.callReadMine = e.target.checked; saveS(); };
+    $("#callMeLang").textContent = short(S.me);
+    $("#callOtherLang").textContent = short(S.other);
   }
 
   // app chỉ chạy sau khi auth.js xác nhận: đã đăng nhập + đã xác nhận email + được chủ app duyệt
-  window.PDBoot = () => { fillLangs(); refreshLabels(); bind(); restoreHistory(); banner(); };
+  window.PDBoot = () => { fillLangs(); refreshLabels(); bind(); restoreHistory(); banner(); if (CAN_RECORD) warmServer(); };
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }

@@ -78,6 +78,7 @@
     </div>
     <div class="top-btns">
       <button id="btnAdmin" class="icon-btn admin" aria-label="Duyệt người dùng" hidden>👑</button>
+      <button id="btnCall" class="call-btn" aria-label="Phiên dịch cuộc gọi">📞 Cuộc gọi</button>
       <button id="btnSettings" class="icon-btn" aria-label="Cài đặt">⚙️</button>
     </div>
   </header>
@@ -95,7 +96,9 @@
       <p class="lead">Bấm nút micro bên dưới rồi nói.</p>
       <p>🎙 <b>Tôi nói</b>: bạn nói tiếng của mình → máy dịch và đọc to cho người kia nghe.</p>
       <p>🎙 <b>Người kia nói</b>: đưa máy cho họ nói → máy dịch và đọc cho bạn nghe.</p>
-      <p>Nói xong ngừng khoảng 2 giây là máy tự dịch, hoặc bấm lại nút để dịch ngay.</p>
+      <p>Nói xong ngừng khoảng 1 giây là máy tự dịch, hoặc bấm lại nút để dịch ngay.</p>
+      <p>📞 <b>Cuộc gọi</b>: bật loa ngoài cuộc gọi, đặt máy chạy app này sát điện thoại rồi bấm <b>📞 Cuộc gọi</b> –
+        hai bên cứ nói, app tự nhận ra ai nói tiếng gì, dịch và đọc to (không cần bấm nút từng câu).</p>
     </div>
   </main>
 
@@ -108,6 +111,14 @@
     <div class="mics">
       <button id="micMe" class="mic me"><span class="ico">🎙</span><span class="lbl">TÔI NÓI</span><span class="sub" id="micMeLang"></span></button>
       <button id="micOther" class="mic other"><span class="ico">🎙</span><span class="lbl">NGƯỜI KIA NÓI</span><span class="sub" id="micOtherLang"></span></button>
+    </div>
+    <div id="callBar" class="callbar">
+      <div class="call-head"><b>📞 Phiên dịch cuộc gọi</b><span class="call-pair"><span id="callMeLang"></span> ⇄
+        <span id="callOtherLang"></span></span></div>
+      <div class="call-stat"><span id="callStatus">🎧 Đang nghe</span><span class="meter"><i id="callMeter"></i></span></div>
+      <p class="call-tip">Bật <b>loa ngoài</b> cuộc gọi, đặt máy này sát điện thoại. Hai bên cứ nói bình thường.</p>
+      <label class="call-opt"><input type="checkbox" id="callReadMine"> Đọc to cả bản dịch sang tiếng của tôi</label>
+      <button id="callStop" class="mic stopcall"><span class="lbl">■ DỪNG PHIÊN DỊCH CUỘC GỌI</span></button>
     </div>
   </footer>
 </div>
