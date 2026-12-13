@@ -32,7 +32,7 @@ window.ND = {
   "tim_xong": "Bé giỏi quá! Mình chơi tiếp nha!",
   "nghi": "Bé nghỉ mắt một chút nha! Lát nữa mình chơi tiếp.",
   "chon_bai": "Bé muốn học gì nào?",
-  "tam_biet": "Tạm biệt bé yêu! Hẹn gặp lại nha!"
+  "doc_sach": "Bé muốn đọc sách nào? Bé chạm vào một quyển nha!", "tam_biet": "Tạm biệt bé yêu! Hẹn gặp lại nha!"
 },
 "chu_de": [
 {"id": "chu", "ten": "Chữ cái", "icon": "🔤", "loai": "chu", "items": [

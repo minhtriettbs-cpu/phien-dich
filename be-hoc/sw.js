@@ -1,20 +1,16 @@
-/* Lưu sẵn toàn bộ app + ~500 câu giọng đọc ngay lần mở đầu -> sau đó bé học được cả khi không có mạng.
+/* Lưu sẵn app ngay lần mở đầu; giọng đọc do trang lưu dần -> sau đó bé học được cả khi không có mạng.
    - Giọng đọc (audio/*.mp3): tên file là mã của câu, không bao giờ đổi -> lấy từ bộ nhớ trước.
    - Giao diện, bài học, bảng giọng: lấy bản mới trên mạng trước (để cập nhật tự đến), mất mạng thì dùng bản đã lưu.
    Chỉ xoá bộ nhớ CỦA APP NÀY (tên bắt đầu "be-hoc-"): app Phiên Dịch dùng chung trang web. */
-importScripts("audio/am_thanh.js");
-const CACHE = "be-hoc-v2";
+const CACHE = "be-hoc-v3";
 const AUDIO = "be-hoc-audio";  // giữ qua các bản cập nhật, chỉ thêm câu mới
-const SHELL = ["./", "index.html", "noi_dung.js", "audio/am_thanh.js", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "noi_dung.js", "sach.js", "audio/am_thanh.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil((async () => {
     await (await caches.open(CACHE)).addAll(SHELL.map(f => new Request(f, { cache: "no-cache" })));
-    const ac = await caches.open(AUDIO);
-    const can = [];
-    for (const f of new Set(Object.values(self.AM || {}))) if (!(await ac.match(f))) can.push(f);
-    for (let i = 0; i < can.length; i += 25) await ac.addAll(can.slice(i, i + 25));  // từng đợt cho nhẹ
+    // giọng đọc KHÔNG lưu ở đây: trang tự lưu từng câu (index.html: luuAmThanh) -> cài nhanh, iPad không bỏ dở
     await self.skipWaiting();
   })());
 });
