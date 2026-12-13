@@ -34,9 +34,9 @@
   .linh-vat { font-size: 52px; line-height: 1; transition: transform .2s; }
   .linh-vat.noi { animation: nhun .35s infinite alternate; }
   @keyframes nhun { from { transform: translateY(0) rotate(-6deg); } to { transform: translateY(-8px) rotate(6deg); } }
-  .sao-dem { margin-left: auto; font-size: 30px; font-weight: 800; background: #fff; border-radius: 40px;
+  .sao-dem { margin-left: auto; white-space: nowrap; flex: none; font-size: 30px; font-weight: 800; background: #fff; border-radius: 40px;
              padding: 8px 18px; box-shadow: 0 4px 12px rgba(0,0,0,.08); }
-  .tieu-de { font-size: 30px; font-weight: 900; color: var(--tim); }
+  .tieu-de { font-size: 30px; font-weight: 900; color: var(--tim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .than { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px 16px 20px;
           min-height: 0; }
   /* màn chính */
@@ -139,6 +139,7 @@
     .thanh { min-height: 70px; } .nut-tron { width: 56px; height: 56px; font-size: 28px; }
     .tro { min-height: 140px; font-size: 24px; } .tro .bieu { font-size: 60px; }
     .nut-lon { width: 88px; height: 88px; font-size: 44px; } .chu-thich { font-size: 30px; }
+    .tieu-de, .sao-dem { font-size: 22px; } .linh-vat { font-size: 40px; } .thanh { gap: 8px; }
   }
 </style>
 </head>
