@@ -1,0 +1,17 @@
+{
+  "name": "Bé Học Vui",
+  "short_name": "Bé Học Vui",
+  "description": "Bé 2 tuổi học chữ cái, con số, màu sắc, hình ảnh – giọng cô miền Nam",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#fff6d8",
+  "theme_color": "#ffd666",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
