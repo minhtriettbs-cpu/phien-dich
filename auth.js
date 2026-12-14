@@ -208,7 +208,7 @@
     try {
       const users = await listUsers();
       if (!users.length) { box.innerHTML = "<p class='muted'>Chưa có ai đăng ký.</p>"; return; }
-      box.innerHTML = users.map(u => `<div class="urow" data-uid="${esc(u.uid)}">
+      box.innerHTML = users.map(u => `<div class="urow" data-uid="${esc(u.uid)}" data-email="${esc(u.email)}">
         <div><b>${esc(u.name || "(không tên)")}</b><br><span class="muted small">${esc(u.email)} · ${esc((u.createdAt || "").slice(0, 10))}</span>
         <br><span class="st ${esc(u.status)}">${LABEL[u.status] || esc(u.status)}</span></div>
         <div class="ubtns">${u.status !== "approved" ? '<button class="pill primary" data-s="approved">Duyệt</button>' : ""}
@@ -221,6 +221,7 @@
           await openAdmin(); refreshPendingBadge();
         } catch (e) { alert(msgOf(e.message)); b.disabled = false; }
       }; });
+      if (window.PDB2) window.PDB2.adminPanel($("#b2Admin"));
     } catch (e) { box.innerHTML = `<p class="err">${esc(msgOf(e.message))}</p>`; }
   }
 

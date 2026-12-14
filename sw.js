@@ -1,7 +1,7 @@
 /* Service worker: lưu sẵn giao diện để mở app nhanh, mở được cả khi mạng chập chờn.
    Ưu tiên bản mới trên mạng (cập nhật tự đến), mất mạng thì dùng bản đã lưu. Không lưu gì của dịch/giọng đọc. */
-const CACHE = "pd-web-v15";
-const SHELL = ["./", "index.html", "style.css", "app.js", "full.js", "viet_style.js", "auth.js", "manifest.webmanifest",
+const CACHE = "pd-web-v16";
+const SHELL = ["./", "index.html", "style.css", "app.js", "full.js", "b2.js", "viet_style.js", "auth.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {

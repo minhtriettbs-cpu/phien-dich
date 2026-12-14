@@ -3,7 +3,7 @@
    (giọng có sẵn của máy hoặc giọng Google). Xưng hô kiểu Việt chuyển từ bản máy tính (viet_style.js). */
 "use strict";
 (() => {
-  const VERSION = "1.6.0";
+  const VERSION = "1.7.0";
   const $ = s => document.querySelector(s);
   const VS = window.VietStyle;
 

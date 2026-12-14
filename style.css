@@ -196,3 +196,52 @@ body[data-tab="dich"] #app { max-width: 760px; }
 .subhist-item .o { color: var(--muted); font-size: 14px; } .subhist-item .t { font-weight: 600; }
 #rdSrc, #rdDst { width: 100%; margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--bg); color: var(--text); font: inherit; font-size: calc(16px * var(--fs)); line-height: 1.5; resize: vertical; }
+
+/* ---- 🎓 Ôn B2 ---- */
+#b2Root { padding: 10px; }
+.b2bar { position: sticky; top: -4px; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--card);
+  padding: 6px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.b2bar select { padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 15px; }
+.b2bar .pill { padding: 7px 10px; font-size: 14px; }
+.b2tm { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+#b2Timer { font: 700 20px Consolas, monospace; color: var(--me); } #b2Timer.late { color: var(--rec); }
+.b2title { font-size: 19px; font-weight: 800; margin: 6px 0 8px; }
+.b2h { color: var(--me); font-size: 16px; margin: 18px 0 6px; }
+.b2sub { font-weight: 700; }
+.b2text { color: #1f4e79; background: var(--bg); border-radius: 10px; padding: 8px 10px; line-height: 1.5; }
+@media (prefers-color-scheme: dark) { .b2text { color: #a9c9f0; } }
+.b2q { padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.b2q .qt { line-height: 1.45; }
+.b2opts { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 4px 0 0 14px; }
+.b2opts label { display: flex; gap: 6px; align-items: baseline; padding: 4px 0; cursor: pointer; }
+.b2q select { margin: 4px 0 0 14px; max-width: calc(100% - 14px); padding: 7px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); font-size: 15px; }
+.mark { font-weight: 700; font-size: 14px; }
+.ok { color: var(--other); } .err { color: var(--rec); } .warn { color: var(--warn); } .na { color: var(--muted); }
+.b2box { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin: 8px 0; }
+.b2box audio { width: 100%; margin: 6px 0; }
+.b2play { margin-top: 8px; }
+.b2img { display: block; max-width: min(100%, 520px); border-radius: 10px; margin: 6px 0; }
+.b2model { margin: 4px 0 8px 14px; color: #1f4e79; font-style: italic; }
+@media (prefers-color-scheme: dark) { .b2model { color: #a9c9f0; } }
+.b2model summary { cursor: pointer; font-style: normal; color: var(--me); }
+.b2p1 { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 4px 0; }
+.b2p1 input { flex: 1; min-width: 180px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 16px; }
+.b2w { display: flex; gap: 8px; align-items: flex-end; }
+.b2w textarea { flex: 1; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; }
+.b2res { border: 2px solid var(--other); border-radius: 14px; padding: 10px 12px; margin: 8px 0; background: var(--other-soft); }
+.b2res .big { font-size: 17px; font-weight: 700; margin: 4px 0; }
+.b2fb .h, .b2spres .h { font-weight: 700; margin-top: 8px; }
+.b2tbl { overflow-x: auto; }
+.b2tbl table { border-collapse: collapse; font-size: 14px; }
+.b2tbl th, .b2tbl td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.b2mis { padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+.pill.big { font-size: 17px; font-weight: 700; padding: 12px 18px; margin: 6px 0; }
+.b2spk { border: 2px solid var(--me); border-radius: 14px; padding: 10px; margin: 8px 0; }
+.b2spq { font-size: 19px; font-weight: 600; margin: 6px 0; }
+.b2spbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.b2spres { border-top: 1px solid var(--line); padding: 6px 0; }
+.b2admin { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
+.b2add { display: flex; gap: 6px; margin-top: 8px; }
+.b2add input { flex: 1; padding: 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 15px; }
