@@ -1,4 +1,5 @@
-/* Khoá truy cập: chỉ người đã XÁC NHẬN EMAIL và được CHỦ APP DUYỆT mới dùng được.
+/* Khoá truy cập: có tài khoản + mật khẩu (đã xác nhận email) là dùng được ngay – không phải chờ chủ app duyệt
+   (chủ app yêu cầu 14/12/2026). Chủ app vẫn CHẶN được người không muốn cho dùng (bảng 👑).
    Dùng Firebase (gói miễn phí) qua REST – không nạp thư viện:
    - Identity Toolkit: đăng ký / đăng nhập email + mật khẩu, gửi email xác nhận, quên mật khẩu.
    - Firestore: users/{uid} = {email, name, status: pending|approved|blocked, createdAt}.
@@ -121,15 +122,11 @@
         email: { stringValue: sess.email }, name: { stringValue: name.slice(0, 80) },
         status: { stringValue: "pending" }, createdAt: { timestampValue: new Date().toISOString() } } });
     }
-    const st = str(doc, "status");
-    if (st === "approved") return unlock();
+    // có tài khoản là vào được; chỉ người bị chủ app CHẶN mới bị khoá (không gửi thư xin duyệt nữa)
+    if (str(doc, "status") !== "blocked") return unlock();
     LS.set("pd_ok", null);
     if (booted) return lockOut();
-    if (st === "blocked") return show("blocked", { email: sess.email });
-    notifyAdmin(); // máy chủ chỉ gửi thư 1 lần cho mỗi yêu cầu
-    show("pending", { email: sess.email });
-    clearInterval(pollT);
-    pollT = setInterval(() => check().catch(() => {}), 20000); // tự mở khi được duyệt
+    return show("blocked", { email: sess.email });
   }
   let notified = false;
   function notifyAdmin() {
@@ -203,7 +200,7 @@
     } catch (e) { /* */ }
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const LABEL = { pending: "⏳ Chờ duyệt", approved: "✅ Đã duyệt", blocked: "⛔ Đã chặn" };
+  const LABEL = { pending: "🆕 Mới đăng ký", approved: "✅ Đã duyệt", blocked: "⛔ Đã chặn" };
   async function openAdmin() {
     const box = $("#adminList");
     $("#admin").hidden = false;
