@@ -26,6 +26,7 @@
     document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
     document.querySelectorAll(".panel").forEach(p => { p.hidden = p.dataset.panel !== t; });
     if (t !== "dich") PD.stopAll();
+    if (t !== "b2" && window.PDTutor) window.PDTutor.stop(); // rời thẻ Ôn B2: tắt micro / tiếng của Gia sư
     if (t === "b2" && window.PDB2) window.PDB2.open();
   }
 

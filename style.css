@@ -237,11 +237,64 @@ body[data-tab="dich"] #app { max-width: 760px; }
 .b2tbl table { border-collapse: collapse; font-size: 14px; }
 .b2tbl th, .b2tbl td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 .b2mis { padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+.b2admin { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
+.b2add { display: flex; gap: 6px; margin-top: 8px; }
+.b2add input { flex: 1; padding: 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 15px; }
 .pill.big { font-size: 17px; font-weight: 700; padding: 12px 18px; margin: 6px 0; }
 .b2spk { border: 2px solid var(--me); border-radius: 14px; padding: 10px; margin: 8px 0; }
 .b2spq { font-size: 19px; font-weight: 600; margin: 6px 0; }
 .b2spbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .b2spres { border-top: 1px solid var(--line); padding: 6px 0; }
-.b2admin { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
-.b2add { display: flex; gap: 6px; margin-top: 8px; }
-.b2add input { flex: 1; padding: 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 15px; }
+
+/* ---- 👩‍🏫 Gia sư B2 (gia_su.js) ---- */
+.b2mode { display: flex; gap: 6px; margin-bottom: 8px; }
+.b2mode button { flex: 1; padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  font-size: 15px; font-weight: 600; cursor: pointer; }
+.b2mode button.on { background: var(--me); color: #fff; border-color: var(--me); }
+.tunav { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.tunav .pill, .tuseg .pill { padding: 6px 10px; font-size: 14px; }
+.tunav .pill.on, .tuseg .pill.on { background: var(--me); color: #fff; border-color: var(--me); }
+.tuhead { margin-left: auto; font-weight: 700; color: var(--warn); font-size: 14px; }
+.tuseg { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
+.turow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.turow select { max-width: 100%; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 15px; }
+.tustats { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 16px; margin: 4px 0; }
+.tustreak { color: #d35400; }
+.tubar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 6px 0; }
+.tubar i { display: block; height: 100%; width: 0; background: var(--other); }
+.tumsg { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin: 8px 0; background: var(--bg); }
+.tumsg > div { flex: 1; } .tumsg p { margin: 4px 0 0; line-height: 1.5; }
+.tumis { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.tumis.ok > span { color: var(--other); }
+.tumis .pill { padding: 6px 10px; font-size: 14px; flex-shrink: 0; }
+.tuclock { font: 700 24px Consolas, monospace; color: var(--me); }
+.tuclock.err { color: var(--rec); }
+.tubtns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; align-items: center; }
+.tubtns.center { justify-content: center; }
+.tubtns .pill { padding: 8px 12px; font-size: 14px; }
+.tubtns .pill:disabled { opacity: .5; }
+.tufb .h, .tuplan .h, .b2q .h, .tuout .h { font-weight: 700; margin: 8px 0 2px; }
+.tutpl { display: flex; gap: 6px; align-items: flex-start; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.tutpl .pill { padding: 6px 9px; flex-shrink: 0; }
+.tutpl .en { font-size: 16px; line-height: 1.4; } .tutpl .res { font-size: 14px; font-weight: 600; }
+.tuq { margin: 10px 0 4px; line-height: 1.45; }
+.tuta { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+  color: var(--text); font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; }
+.tuout { white-space: pre-wrap; line-height: 1.5; margin: 6px 0; }
+.tuplay { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.tuplay .amsg { flex-basis: 100%; color: var(--muted); }
+.tuord .r { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; margin: 4px 0; background: var(--bg); }
+.tuord .r span { flex: 1; line-height: 1.4; } .tuord .r .pill { padding: 5px 9px; }
+.tucard { text-align: center; padding: 14px 8px; }
+.tucard .w { font-size: 32px; font-weight: 800; color: var(--me); margin: 12px 0 6px; }
+.tucard .b { font-size: 17px; line-height: 1.5; min-height: 3em; }
+.tuplan .day { padding: 2px 0; font-size: 14px; } .tuplan .day.past { color: var(--other); }
+.tuplan .day.today { font-weight: 800; color: var(--me); font-size: 15px; }
+.b2opts.col { flex-direction: column; gap: 0; }
+.tuchk { display: inline-flex; gap: 6px; align-items: center; margin: 4px 0; }
+select.bad { border-color: var(--rec); }
+@media (max-width: 640px) {
+  .tunav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tunav .pill, .tuhead { flex-shrink: 0; white-space: nowrap; }
+  .tustats { font-size: 15px; }
+}

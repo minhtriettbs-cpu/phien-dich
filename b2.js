@@ -1,7 +1,8 @@
 /* Phiên Dịch AI – 🎓 Ôn B2 trên web (chuyển từ bản máy tính: app/tutor/mock_ui.py + coach.py).
    - Đề + bài ôn của khoá nằm trong b2/data.bin, b2/i/*.bin ĐÃ MÃ HOÁ (AES-GCM). Khoá giải mã chỉ được dịch vụ Apps Script
-     của chủ app trả cho tài khoản có trong danh sách cho phép (chủ app quản lý ở bảng 👑). Người khác xem mã trang cũng không
-     đọc được đề.
+     của chủ app trả cho chủ app + email trong danh sách cho phép (học viên của khoá; chủ app quản lý ở bảng 👑) – để không
+     phát tán tài liệu bản quyền của EduLife. Người khác xem mã trang cũng không đọc được đề.
+   - Hai trang: 👩‍🏫 Gia sư (gia_su.js – ôn hằng ngày như bản máy tính) và 🏁 Thi thử.
    - 🏁 Thi thử 13 đề: Ngữ pháp & Từ vựng, Đọc, Nghe (file nghe thật của khoá), Nói (ghi âm, nhận chữ, chấm theo template),
      Viết (chấm theo tiêu chí khoá); đồng hồ đúng giờ thi, quy về thang 0–50 và CEFR theo điểm chuẩn khoá; 📕 Sổ lỗi sai.
    - Tiến độ lưu trong máy và đồng bộ theo tài khoản (học máy nào cũng tiếp tục được). */
@@ -84,6 +85,7 @@
   function saveP() {
     P.t = Date.now();
     P.mistakes = P.mistakes.slice(-200);
+    while (JSON.stringify(P).length > 280000 && P.mistakes.length > 20) P.mistakes = P.mistakes.slice(20); // máy chủ nhận tối đa ~300 KB
     LS.set("pd_b2_" + PDAuth.session.uid, P);
     clearTimeout(saveT);
     saveT = setTimeout(() => call("b2save", { data: JSON.stringify(P) }).catch(() => {}), 1500);
@@ -96,6 +98,7 @@
         P = Object.assign({ mock: {}, mistakes: [] }, r);
         LS.set("pd_b2_" + PDAuth.session.uid, P);
         if (!X.sec && $("#b2Main")) home();
+        else if (window.PDTutor && $("#tuRoot")) PDTutor.refresh();
       } else if ((P.t || 0) > ((r && r.t) || 0)) call("b2save", { data: JSON.stringify(P) }).catch(() => {});
     } catch (e) { /* mất mạng: dùng bản trong máy */ }
   }
@@ -104,7 +107,7 @@
   async function open() {
     if (!window.PDAuth || !PDAuth.session) return;
     PD = window.PD;
-    if (D) { if (!$("#b2Main")) shell(); return; }
+    if (D) { if (!$("#b2Body")) shell(); return; }
     root().innerHTML = `<h2>🎓 Ôn thi Aptis B2</h2><p class="muted">⏳ Đang mở khoá đề của khoá…</p>`;
     try {
       loading = loading || load();
@@ -119,15 +122,37 @@
     D = null; KEY = null; loading = null;
     const m = e && e.message || "";
     root().innerHTML = `<h2>🎓 Ôn thi Aptis B2</h2>` + (/b2-denied/.test(m)
-      ? `<p>Tài khoản <b>${esc(PDAuth.session && PDAuth.session.email)}</b> chưa được chủ app cho phép mở phần Ôn B2.</p>
-         <p class="muted small">Phần này có đề và đáp án của khoá học nên chỉ mở cho những email chủ app cho phép.
-         Nhờ chủ app vào 👑 → <b>Ôn B2</b> → thêm email của bạn, rồi bấm lại thẻ 🎓 Ôn B2.</p>`
+      ? `<p>Phần Ôn B2 có đề, đáp án và file nghe <b>có bản quyền của khoá EduLife</b> nên chỉ mở cho học viên của khoá.</p>
+         <p class="muted small">Tài khoản ${esc(PDAuth.session && PDAuth.session.email)} chưa nằm trong danh sách này.
+         Các phần Phiên dịch, Phụ đề video, Đọc văn bản vẫn dùng bình thường.</p>`
       : /unauthorized/.test(m) ? `<p>Phiên đăng nhập đã hết hạn – đăng xuất rồi đăng nhập lại.</p>`
         : `<p>Không mở được phần Ôn B2 (${esc(m)}). Kiểm tra Internet rồi bấm lại thẻ 🎓 Ôn B2.</p>`);
   }
+  // 2 trang: 👩‍🏫 Gia sư (ôn hằng ngày – gia_su.js) và 🏁 Thi thử 13 đề
   function shell() {
+    root().innerHTML = `<div class="b2mode"><button data-mode="tutor">👩‍🏫 Gia sư – ôn mỗi ngày</button><button data-mode="mock">🏁 Thi thử 13 đề</button></div><div id="b2Body"></div>`;
+    root().querySelectorAll("[data-mode]").forEach(b => { b.onclick = () => setMode(b.dataset.mode); });
+    setMode(window.PDTutor ? LS.get("pd_b2_mode", "tutor") : "mock", true);
+  }
+  function setMode(m, first) {
+    if (!first && !busy("chuyển trang")) return false;
+    if (window.PDTutor) PDTutor.stop();
+    if (!window.PDTutor) m = "mock";
+    LS.set("pd_b2_mode", m);
+    root().querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+    clearInterval(X.timerT);
+    if (m === "tutor") PDTutor.render($("#b2Body"));
+    else mockShell();
+    return true;
+  }
+  function goMock(id, sec) { // từ nhiệm vụ "THI THỬ Đề n – phần …" của Gia sư
+    if (!setMode("mock")) return;
+    if (D.mock.tests.some(t => t.id === id)) { X.test = id; $("#b2Test").value = id; }
+    if (ALL_SECS.includes(sec)) openSec(sec);
+  }
+  function mockShell() {
     const T = D.mock.tests;
-    root().innerHTML = `
+    $("#b2Body").innerHTML = `
       <div class="b2bar">
         <select id="b2Test" aria-label="Chọn đề">${T.map(t => `<option value="${t.id}">${esc(tname(t))}</option>`).join("")}</select>
         ${ALL_SECS.map(s => `<button class="pill" data-sec="${s}">${NAMES[s]} <small>${MINUTES[s]}'</small></button>`).join("")}
@@ -157,7 +182,7 @@
     X.deadline = 0; X.sec = null;
     if (X.audio) { X.audio.pause(); }
     if (X.speak) { X.speak.stop(); X.speak = null; }
-    $("#b2Submit").hidden = true; $("#b2Timer").textContent = "";
+    if ($("#b2Submit")) { $("#b2Submit").hidden = true; $("#b2Timer").textContent = ""; }
   }
   function tick() {
     if (!X.deadline || !$("#b2Timer")) return;
@@ -355,21 +380,23 @@
       const ng = X.items.filter(x => x.kind === "grammar").length, nv = total - ng;
       const g = X.items.filter(x => x.kind === "grammar" && x.ok).length, v = right - g;
       s50 = Math.round(25 * g / Math.max(1, ng) + 25 * v / Math.max(1, nv));
-      save(t.id, "core", s50, `ngữ pháp ${g}/${ng}, từ vựng ${v}/${nv}`);
+      save(t.id, "core", s50, `ngữ pháp ${g}/${ng}, từ vựng ${v}/${nv}`, 30 + (right >> 1));
       msg = `Ngữ pháp & Từ vựng: ${s50}/50 (ngữ pháp ${g}/${ng}, từ vựng ${v}/${nv})`;
     } else {
       s50 = Math.round(right * 50 / Math.max(1, total));
-      save(t.id, sec, s50, `${right}/${total} câu`);
+      save(t.id, sec, s50, `${right}/${total} câu`, 30 + (right >> 1));
       msg = `${NAMES[sec]}: ${right}/${total} câu đúng → ${s50}/50 → ${cefr(sec, s50)}`;
     }
     wrong.forEach(w => P.mistakes.push(Object.assign(w, { test: t.id, date: today() })));
     saveP();
     result(msg + `<br>Sai ${wrong.length} câu – đã đánh dấu ✘ ngay dưới từng câu (kèm đáp án) và chép vào 📕 Sổ lỗi sai.`);
   }
-  function save(id, sec, s50, detail) {
+  function save(id, sec, s50, detail, xp) {
     const rec = P.mock[id] = P.mock[id] || {};
     rec[sec] = Object.assign({ score: s50, detail, date: today() }, CUT[sec] ? { cefr: cefr(sec, s50) } : {});
     saveP();
+    // Gia sư: thưởng XP + tính nhiệm vụ "THI THỬ Đề n – …" (như bản máy tính)
+    if (window.PDTutor) PDTutor.mockDone(sec, id, s50, xp || (sec === "writing" ? 40 : sec === "speaking" ? 10 : 30));
   }
   function result(html, extra) {
     const r = $("#b2Result");
@@ -712,10 +739,10 @@
   // ------------------------------------------------------------------ 👑 chủ app: email được ôn B2
   async function adminPanel(box) {
     if (!box) return;
-    box.innerHTML = `<h3>🎓 Ôn B2 – email được phép</h3><p class="muted small">Chỉ các email này (và chủ app) mở được phần Ôn B2 (đề + đáp án của khoá). Người khác có tài khoản vẫn dùng Phiên dịch, Phụ đề, Đọc văn bản.</p><p class="muted">Đang tải…</p>`;
+    box.innerHTML = `<h3>🎓 Ôn B2 – email được phép</h3><p class="muted small">Chỉ các email này (và chủ app) mở được phần Ôn B2 (đề, đáp án, file nghe có bản quyền của khoá EduLife) – chỉ thêm người ĐÃ MUA khoá. Người khác có tài khoản vẫn dùng Phiên dịch, Phụ đề, Đọc văn bản.</p><p class="muted">Đang tải…</p>`;
     const render = j => {
       box.innerHTML = `<h3>🎓 Ôn B2 – email được phép</h3>
-        <p class="muted small">Chỉ các email này (và chủ app) mở được phần Ôn B2 (đề + đáp án của khoá). Người khác có tài khoản vẫn dùng Phiên dịch, Phụ đề, Đọc văn bản.</p>
+        <p class="muted small">Chỉ các email này (và chủ app) mở được phần Ôn B2 (đề, đáp án, file nghe có bản quyền của khoá EduLife) – chỉ thêm người ĐÃ MUA khoá. Người khác có tài khoản vẫn dùng Phiên dịch, Phụ đề, Đọc văn bản.</p>
         ${j.list.map(e => `<div class="urow"><span>${esc(e)}</span><button class="pill danger" data-del="${esc(e)}">Bỏ</button></div>`).join("") || "<p class='muted'>Chưa có email nào.</p>"}
         <form id="b2AddF" class="b2add"><input id="b2AddE" type="email" placeholder="Thêm email…" required><button class="pill primary">Thêm</button></form>`;
       box.querySelectorAll("[data-del]").forEach(b => { b.onclick = () => { if (confirm("Bỏ quyền Ôn B2 của " + b.dataset.del + "?")) op("del", b.dataset.del); }; });
@@ -736,5 +763,7 @@
   }
 
   window.PDB2 = { open, adminPanel, get data() { return D; }, get prog() { return P; }, writingCheck, speakingFeedback,
+    api: { get D() { return D; }, get P() { return P; }, saveP, img, fillImgs, esc, beep, words, writingCheck, speakingFeedback,
+      call, goMock, LS, stopMock: () => { if (X.deadline || X.speak) stopAll(); } },
     _test: { setKey(k) { LS.set("pd_b2k", { uid: PDAuth.session.uid, key: k }); }, X } };
 })();
