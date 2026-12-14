@@ -3,7 +3,7 @@
    (giọng có sẵn của máy hoặc giọng Google). Xưng hô kiểu Việt chuyển từ bản máy tính (viet_style.js). */
 "use strict";
 (() => {
-  const VERSION = "1.5.0";
+  const VERSION = "1.6.0";
   const $ = s => document.querySelector(s);
   const VS = window.VietStyle;
 
@@ -1070,10 +1070,14 @@
   }
 
   // app chỉ chạy sau khi auth.js xác nhận: đã đăng nhập + đã xác nhận email + được chủ app duyệt
-  window.PDBoot = () => { fillLangs(); refreshLabels(); bind(); restoreHistory(); banner(); if (CAN_RECORD) warmServer(); };
+  window.PDBoot = () => { fillLangs(); refreshLabels(); bind(); restoreHistory(); banner(); if (CAN_RECORD) warmServer();
+    if (window.PDFull) window.PDFull.boot(); };
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   // dùng cho kiểm thử
-  window.PD = { handle, translate, speak, S, LANGS, pron, version: VERSION, sendMicLog };
+  window.PD = { handle, translate, speak, S, LANGS, pron, version: VERSION, sendMicLog,
+    // dùng chung cho các phần Phụ đề video / Đọc văn bản (full.js)
+    LANG, short, saveS, toast, esc, unlockAudio, stopSpeak, speakNow, isSpeaking, toPcm16, sttServer, sttMulti, warmServer,
+    stopAll() { if (CALL.on) stopCall(); if (recA) failRecord(recA, "Đã dừng nghe."); if (recInfo) stopRec(); } };
 })();

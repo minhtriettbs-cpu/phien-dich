@@ -20,7 +20,7 @@
 <div id="gate" class="gate">
   <div class="gate-card">
     <div class="gate-brand"><img src="icon-192.png" width="64" height="64" alt="">
-      <h1>Phiên Dịch AI</h1><p class="muted small">Chỉ dành cho người được chủ app cho phép.</p></div>
+      <h1>Phiên Dịch AI</h1><p class="muted small">Đăng nhập bằng tài khoản Phiên Dịch AI (dùng chung với bản máy tính).</p></div>
 
     <form id="formLogin" data-view="login" class="gate-form" autocomplete="on">
       <h2>Đăng nhập</h2>
@@ -83,6 +83,13 @@
     </div>
   </header>
 
+  <nav class="tabs" aria-label="Chức năng">
+    <button data-tab="dich" class="on">🎤 Phiên dịch</button>
+    <button data-tab="phude">🎬 Phụ đề video</button>
+    <button data-tab="doc">📖 Đọc văn bản</button>
+    <button data-tab="b2">🎓 Ôn B2</button>
+  </nav>
+
   <div class="langbar">
     <label class="lang"><span class="who">Tôi nói</span><select id="selMe" aria-label="Ngôn ngữ của tôi"></select></label>
     <button id="btnSwap" class="icon-btn swap" aria-label="Đổi chiều">⇄</button>
@@ -121,6 +128,83 @@
       <button id="callStop" class="mic stopcall"><span class="lbl">■ DỪNG PHIÊN DỊCH CUỘC GỌI</span></button>
     </div>
   </footer>
+
+  <section class="panel" data-panel="phude" hidden>
+    <div class="card">
+      <div class="grid2">
+        <label class="fld"><span>Nghe âm thanh từ</span>
+          <select id="subSrc">
+            <option value="tab" id="subTabOpt">🖥 Video trong máy (tab Chrome/Edge)</option>
+            <option value="mic">🎙 Micro (video phát gần máy)</option>
+          </select></label>
+        <label class="fld"><span>Chế độ</span>
+          <select id="subMode">
+            <option value="sub">📝 Phụ đề – hiện chữ dịch</option>
+            <option value="dub">🎙 Lồng tiếng – đọc bản dịch</option>
+          </select></label>
+        <label class="fld"><span>Ngôn ngữ video</span><select id="subLang"></select></label>
+        <label class="fld"><span>Dịch sang <button type="button" id="subSwap" class="link" aria-label="Đổi chiều">⇄</button></span>
+          <select id="subTgt"></select></label>
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="subBi"> Song ngữ (hiện cả câu gốc)</label>
+        <label>Cỡ chữ <input type="range" id="subFont" min="18" max="60" step="2"></label>
+        <label id="subDuckRow">Tiếng phim gốc <input type="range" id="subDuck" min="0" max="100" step="5"> <b id="subDuckVal"></b></label>
+      </div>
+      <p id="subTabHelp" class="muted small">Bấm <b>Bắt đầu</b> → chọn <b>tab</b> đang phát video (YouTube, phim, Zoom trên web…) →
+        bật <b>“Chia sẻ âm thanh của thẻ”</b> → <b>Chia sẻ</b>. Video ở app khác (Zoom, VLC…): chọn <b>Toàn bộ màn hình</b> và bật
+        <b>“Chia sẻ âm thanh hệ thống”</b>.</p>
+      <p id="subMicHelp" class="muted small" hidden>Đặt máy gần loa đang phát video (TV, máy tính khác…). Trên iPhone/iPad chỉ dùng được cách này.</p>
+      <div class="row-btns">
+        <button id="subStart" class="pill primary">▶ Bắt đầu</button>
+        <button id="subStop" class="pill danger" hidden>■ Dừng</button>
+        <button id="subPip" class="pill">📌 Cửa sổ nổi</button>
+        <button id="subFull" class="pill">⛶ Toàn màn hình</button>
+      </div>
+      <div class="substat"><span id="subStatus" class="muted small"></span><span class="meter"><i id="subMeter"></i></span></div>
+    </div>
+    <div id="subBox" class="subbox" aria-live="polite"></div>
+    <div id="subHistWrap" class="card" hidden>
+      <div class="hist-head"><b>Lịch sử phụ đề</b>
+        <span><button id="subCopy" class="link">📋 Chép</button> <button id="subClear" class="link">🗑 Xoá</button></span></div>
+      <div id="subHist" class="subhist"></div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="doc" hidden>
+    <div class="card">
+      <div class="grid2">
+        <label class="fld"><span>Ngôn ngữ văn bản</span><select id="rdLang"></select></label>
+        <label class="fld"><span>Dịch sang</span><select id="rdTgt"></select></label>
+      </div>
+      <div class="row-btns">
+        <label class="pill file">📂 Mở file .txt / .srt<input type="file" id="rdFile" accept=".txt,.md,.srt,.vtt,text/plain" hidden></label>
+        <button id="rdTrans" class="pill primary">🌐 Dịch</button>
+      </div>
+      <textarea id="rdSrc" rows="8" placeholder="Dán hoặc gõ văn bản cần đọc / dịch vào đây…"></textarea>
+      <textarea id="rdDst" rows="6" placeholder="Bản dịch hiện ở đây"></textarea>
+      <div class="row-btns">
+        <button id="rdReadSrc" class="pill">🔊 Đọc văn bản gốc</button>
+        <button id="rdReadDst" class="pill">🔊 Đọc bản dịch</button>
+        <button id="rdStop" class="pill danger">■ Dừng</button>
+        <button id="rdCopy" class="pill">📋 Chép bản dịch</button>
+      </div>
+      <div class="opts">
+        <label>Giọng <select id="rdVoice">
+          <option value="auto">Tự chọn</option><option value="device">Giọng của máy</option><option value="google">Giọng Google (online)</option>
+        </select></label>
+        <label>Tốc độ <input type="range" id="rdRate" min="0.6" max="1.6" step="0.1"> <b id="rdRateVal"></b></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="b2" hidden>
+    <div id="b2Root" class="card">
+      <h2>🎓 Ôn thi Aptis B2</h2>
+      <p>Phần ôn B2 (gia sư Nói – Viết – Nghe – Đọc – Ngữ pháp, 13 đề thi thử) đang được chuyển lên bản web và sẽ có ở bản cập nhật kế tiếp.</p>
+      <p class="muted small">Chỉ những tài khoản được chủ app cho phép mới mở được phần này.</p>
+    </div>
+  </section>
 </div>
 
 <div id="big" class="overlay big" hidden>
@@ -183,6 +267,7 @@
 <audio id="player" preload="none"></audio>
 <script src="viet_style.js"></script>
 <script src="app.js"></script>
+<script src="full.js"></script>
 <script src="auth.js"></script>
 </body>
 </html>
