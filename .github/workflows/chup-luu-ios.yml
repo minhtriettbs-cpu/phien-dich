@@ -1,0 +1,67 @@
+# Dựng app iPhone "Chụp & Lưu" trên máy Mac của GitHub, ra tệp .ipa chưa ký.
+# Tệp .ipa được đăng ở mục Releases (thẻ chup-luu-ios) để tải về không cần đăng nhập.
+name: Chup Luu iPhone build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [chup-luu-iphone]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chup-luu-ios
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          set +e
+          xcodebuild -project ChupLuu.xcodeproj -target ChupLuu -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SYMROOT="$PWD/build" build > build.log 2>&1
+          status=$?
+          set -e
+          echo "xcodebuild exit status: $status"
+          grep -E "(error|warning): " build.log | grep -v "^ld: warning" | sed -E 's#^.*/ios/##' | sort -u > issues.txt || true
+          grep -E ": error: " issues.txt | head -40 | sed 's/^/::error::/' || true
+          {
+            echo "## xcodebuild: exit $status"
+            echo '```'
+            head -120 issues.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "----- issues -----"; cat issues.txt
+          echo "----- tail -----"; tail -40 build.log
+          exit $status
+
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R build/Release-iphoneos/ChupLuu.app Payload/
+          zip -qry ChupLuu-unsigned.ipa Payload
+          ls -la ChupLuu-unsigned.ipa
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete chup-luu-ios --yes --cleanup-tag || true
+          gh release create chup-luu-ios ios/ChupLuu-unsigned.ipa \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Chụp & Lưu (iPhone)" \
+            --notes "Tệp .ipa chưa ký của app Chụp & Lưu, dựng từ nhánh chup-luu-iphone. Cài bằng Sideloadly hoặc AltStore với Apple ID của bạn."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChupLuu-ipa
+          path: ios/ChupLuu-unsigned.ipa

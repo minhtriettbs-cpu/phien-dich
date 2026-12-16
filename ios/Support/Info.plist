@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Chụp &amp; Lưu</string>
+	<key>CFBundleAllowMixedLocalizations</key>
+	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Cần camera để chụp ảnh và quét giấy tờ.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Để thêm ảnh vừa chụp vào ứng dụng Ảnh khi bạn bật tuỳ chọn này.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+</dict>
+</plist>
