@@ -43,13 +43,16 @@ Apple chỉ cho cài app tự dựng bằng một trong hai cách dưới đây.
 6. Trong Xcode, chọn iPhone của bạn ở thanh trên cùng rồi bấm nút ▶ (Run).
 7. Lần đầu mở app, iPhone báo "nhà phát triển không tin cậy". Vào **Cài đặt › Cài đặt chung › Quản lý VPN & Thiết bị**, chọn Apple ID của bạn và bấm **Tin cậy**.
 
-### Cách B: chỉ có máy Windows
+### Cách B: máy Windows (dùng Sideloadly)
 
-1. Đưa thư mục dự án lên một kho GitHub. Mục **Actions** sẽ tự dựng app trên máy Mac của GitHub (miễn phí cho kho công khai và có hạn mức cho kho riêng).
-2. Khi chạy xong, tải tệp `ChupLuu-ipa` trong mục Artifacts, giải nén để lấy `ChupLuu-unsigned.ipa`.
-3. Cài **iTunes** (bản tải từ trang Apple, không lấy bản Microsoft Store) và **Sideloadly** trên Windows.
-4. Cắm iPhone vào máy, mở Sideloadly, kéo tệp `.ipa` vào, nhập Apple ID rồi bấm **Start**.
-5. Bật Chế độ nhà phát triển và bấm Tin cậy trên iPhone như bước 5 và 7 của Cách A.
+1. Cài **iTunes** bản tải từ apple.com (không dùng bản Microsoft Store). Nếu Sideloadly báo thiếu iCloud, cài thêm **iCloud cho Windows**, cũng lấy từ apple.com.
+2. Tải và cài **Sideloadly** từ sideloadly.io.
+3. Tải tệp `ChupLuu-unsigned.ipa` ở trang Releases: https://github.com/minhtriettbs-cpu/phien-dich/releases/tag/chup-luu-ios. Mỗi khi có mã mới trên nhánh `chup-luu-iphone`, GitHub tự dựng lại tệp này.
+4. Cắm iPhone vào máy bằng cáp, mở khoá iPhone và bấm **Tin cậy**.
+5. Mở Sideloadly, kéo tệp `.ipa` vào, nhập Apple ID rồi bấm **Start**. Khi được hỏi, nhập mật khẩu và mã xác minh. Nếu ngại nhập Apple ID chính vào phần mềm bên thứ ba, bạn có thể tạo một Apple ID phụ chỉ để làm việc này.
+6. Trên iPhone, bật **Cài đặt › Quyền riêng tư & Bảo mật › Chế độ nhà phát triển** (máy sẽ khởi động lại). Sau đó vào **Cài đặt › Cài đặt chung › Quản lý VPN & Thiết bị**, chọn Apple ID của bạn và bấm **Tin cậy**.
+
+Sau 7 ngày app hết hạn và không mở được nữa. Khi đó, mở Sideloadly và cài lại tệp `.ipa` như bước 5. Ảnh và cài đặt trong app vẫn còn nguyên.
 
 ---
 

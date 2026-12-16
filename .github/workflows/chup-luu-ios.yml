@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
   push:
     branches: [chup-luu-iphone]
+    paths-ignore:
+      - "**.md"
 
 permissions:
   contents: write
@@ -55,11 +57,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete chup-luu-ios --yes --cleanup-tag || true
-          gh release create chup-luu-ios ios/ChupLuu-unsigned.ipa \
-            --target "$GITHUB_SHA" --prerelease \
-            --title "Chụp & Lưu (iPhone)" \
-            --notes "Tệp .ipa chưa ký của app Chụp & Lưu, dựng từ nhánh chup-luu-iphone. Cài bằng Sideloadly hoặc AltStore với Apple ID của bạn."
+          gh release view chup-luu-ios >/dev/null 2>&1 || gh release create chup-luu-ios \
+            --target "$GITHUB_SHA" --prerelease --title "Chụp & Lưu (iPhone)" --notes "Đang cập nhật…"
+          gh release upload chup-luu-ios ios/ChupLuu-unsigned.ipa --clobber
+          gh release edit chup-luu-ios --notes "Tệp .ipa chưa ký của app Chụp & Lưu, dựng từ nhánh chup-luu-iphone (commit ${GITHUB_SHA::7}, $(date -u +%Y-%m-%d)). Cài bằng Sideloadly với Apple ID của bạn: xem ios/README.md trên nhánh chup-luu-iphone."
 
       - uses: actions/upload-artifact@v4
         with:
