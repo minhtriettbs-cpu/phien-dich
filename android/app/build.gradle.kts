@@ -41,10 +41,22 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.md",
+                "META-INF/INDEX.LIST", "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/versions/*/module-info.class", "module-info.class"
+            )
+        }
+    }
 }
 
 dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
+    // Đọc chữ ngay trong máy (miễn phí, không cần mạng sau lần tải đầu)
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.0")
+    // Thư viện chính thức của Anthropic để gọi Claude bằng khoá của người dùng
+    implementation("com.anthropic:anthropic-java:3.26.0")
 }

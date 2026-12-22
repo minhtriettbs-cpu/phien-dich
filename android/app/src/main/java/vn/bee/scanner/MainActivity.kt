@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -57,8 +58,14 @@ class MainActivity : ComponentActivity() {
     // Tài liệu vừa quét
     private var pages: List<Uri> = emptyList()
     private var pdfUri: Uri? = null
-    private var asJpg = false
+    private var fmt = "pdf" // pdf, jpg, docx, xlsx
+    private var withOrig = false
     private var made: Pair<String, List<File>>? = null
+    private var officeCache: Pair<String, ByteArray>? = null
+    private val prefs by lazy { getSharedPreferences("bee", MODE_PRIVATE) }
+    private var apiKey: String?
+        get() = if (apiKeyOff) null else prefs.getString("claude_key", null)?.takeIf { it.isNotBlank() }
+        set(v) { prefs.edit().putString("claude_key", v).apply() }
     private var pendingFolderSave: List<File> = emptyList()
 
     private lateinit var docPanel: LinearLayout
@@ -66,6 +73,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var pageInfo: TextView
     private lateinit var thumbs: LinearLayout
     private lateinit var recentList: LinearLayout
+    private lateinit var officeBox: LinearLayout
+    private lateinit var officeNote: TextView
+    private lateinit var origBox: CheckBox
 
     private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         if (res.resultCode != RESULT_OK) return@registerForActivityResult
@@ -73,6 +83,7 @@ class MainActivity : ComponentActivity() {
         pages = result.pages?.map { it.imageUri } ?: emptyList()
         pdfUri = result.pdf?.uri
         made = null
+        officeCache = null
         nameField.setText("Tài liệu " + SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(Date()))
         showDoc()
     }
@@ -165,13 +176,32 @@ class MainActivity : ComponentActivity() {
             setOnFocusChangeListener { _, _ -> made = null }
         }
         docPanel.addView(full(nameField, 8))
-        val formats = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        val rbPdf = RadioButton(this).apply { text = "Một tệp PDF"; id = View.generateViewId(); isChecked = true; textSize = 15f }
-        val rbJpg = RadioButton(this).apply { text = "Mỗi trang một ảnh JPG"; id = View.generateViewId(); textSize = 15f }
-        formats.addView(rbPdf)
-        formats.addView(rbJpg)
-        formats.setOnCheckedChangeListener { _, checked -> asJpg = checked == rbJpg.id; made = null }
+        val formats = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        val choices = listOf("pdf" to "Một tệp PDF", "jpg" to "Mỗi trang một ảnh JPG", "docx" to "Word (sửa được chữ)", "xlsx" to "Excel (bảng tính)")
+        val ids = HashMap<Int, String>()
+        for ((k, label) in choices) {
+            val rb = RadioButton(this).apply { text = label; id = View.generateViewId(); textSize = 15f; isChecked = k == "pdf" }
+            ids[rb.id] = k
+            formats.addView(rb)
+        }
+        formats.setOnCheckedChangeListener { _, checked -> fmt = ids[checked] ?: "pdf"; made = null; showOffice() }
         docPanel.addView(full(formats, 4))
+        officeBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+            background = rounded(soft, 12)
+            visibility = View.GONE
+        }
+        officeNote = text("", 14f, ink)
+        officeBox.addView(full(officeNote))
+        origBox = CheckBox(this).apply {
+            text = "Thêm ảnh gốc ở cuối file Word để đối chiếu"
+            textSize = 14f
+            setOnCheckedChangeListener { _, c -> withOrig = c; made = null }
+        }
+        officeBox.addView(full(origBox, 4))
+        officeBox.addView(full(small("Khoá Claude…") { keyDialog() }.apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)) }, 6))
+        docPanel.addView(full(officeBox, 8))
         thumbs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         docPanel.addView(full(HorizontalScrollView(this).apply { addView(thumbs); isHorizontalScrollBarEnabled = false }, 8))
         docPanel.addView(full(button("Lưu vào Google Drive", true) { withFiles { toDrive(it) } }, 14))
@@ -197,7 +227,8 @@ class MainActivity : ComponentActivity() {
             "1. Bấm Quét giấy tờ, đưa máy vào tờ giấy: máy tự chụp, tự cắt và làm phẳng. Lật trang tiếp, xong bấm Lưu.\n" +
             "2. Bấm Lưu vào Google Drive, chọn thư mục rồi bấm Lưu (cần cài app Google Drive).\n" +
             "3. Hoặc Chia sẻ qua Zalo, Mail…, hoặc lưu vào một thư mục trong máy.\n" +
-            "4. Ảnh giữ nguyên độ nét của máy quét, không bị nén thêm.", 15f, ink), 6))
+            "4. Ảnh giữ nguyên độ nét của máy quét, không bị nén thêm.\n" +
+            "5. Chọn Word hoặc Excel để chuyển giấy tờ thành file sửa được. App đọc chữ ngay trong máy, miễn phí. Nếu nhập khoá Claude, Claude sẽ dựng lại giống bản gốc hơn: chữ đậm, bảng có khung, ô gộp, chữ ký và con dấu.", 15f, ink), 6))
         body.addView(full(text("Người tạo app: bé Bee và cộng sự Triết Ngô", 14f, muted, true).apply { gravity = Gravity.CENTER }, 28))
         root.addView(full(body))
 
@@ -227,6 +258,7 @@ class MainActivity : ComponentActivity() {
     private fun showDoc() {
         docPanel.visibility = if (pages.isEmpty()) View.GONE else View.VISIBLE
         pageInfo.text = "${pages.size} trang"
+        showOffice()
         thumbs.removeAllViews()
         val size = dp(96)
         for (uri in pages) {
@@ -282,9 +314,10 @@ class MainActivity : ComponentActivity() {
     private fun withFiles(next: (List<File>) -> Unit) {
         if (pages.isEmpty()) return
         val base = cleanName(nameField.text.toString())
-        val key = base + (if (asJpg) "|jpg" else "|pdf")
+        val key = "$base|$fmt|$withOrig"
         made?.let { if (it.first == key && it.second.all { f -> f.exists() }) { next(it.second); return } }
-        val jpg = asJpg || pdfUri == null
+        if (fmt == "docx" || fmt == "xlsx") { withOffice(base, key, next); return }
+        val jpg = fmt == "jpg" || pdfUri == null
         val src = pages
         val pdf = pdfUri
         io.execute {
@@ -303,7 +336,101 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun mimeOf(f: File) = if (f.name.endsWith(".pdf", true)) "application/pdf" else "image/jpeg"
+    private fun mimeOf(f: File) = when (f.extension.lowercase()) {
+        "pdf" -> "application/pdf"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else -> "image/jpeg"
+    }
+
+    // ---------------------------------------------------------------- Word / Excel
+
+    private fun showOffice() {
+        if (!::officeBox.isInitialized) return
+        val office = fmt == "docx" || fmt == "xlsx"
+        officeBox.visibility = if (office) View.VISIBLE else View.GONE
+        origBox.visibility = if (fmt == "docx") View.VISIBLE else View.GONE
+        val label = if (fmt == "docx") "Word" else "Excel"
+        officeNote.text = if (apiKey != null)
+            "Claude sẽ đọc từng trang và dựng lại thành file $label giống bản gốc: giữ nguyên chữ, chữ đậm/nghiêng, căn lề, bảng và ô gộp" +
+                (if (fmt == "docx") ", chữ ký và con dấu cắt từ ảnh" else "") + ". Mỗi trang mất khoảng 30 giây đến 2 phút, tính tiền vào tài khoản Claude API của bạn."
+        else
+            "App sẽ đọc chữ ngay trong máy (miễn phí) và dựng file $label: giữ đúng chữ, thứ tự, căn lề và cột. " +
+                "Muốn giống bản gốc hơn (chữ đậm, khung bảng, ô gộp, chữ ký, con dấu), bấm “Khoá Claude…”."
+    }
+
+    private fun withOffice(base: String, key: String, next: (List<File>) -> Unit) {
+        val ext = fmt
+        val cacheKey = "$fmt|$withOrig|${apiKey != null}"
+        val cached = officeCache?.takeIf { it.first == cacheKey }?.second
+        val write = { bytes: ByteArray ->
+            val f = uniqueFile("$base.$ext")
+            f.writeBytes(bytes)
+            made = key to listOf(f)
+            refreshRecent()
+            next(listOf(f))
+        }
+        if (cached != null) { write(cached); return }
+        val conv = Converter(this)
+        val msg = text("Đang chuẩn bị…", 15f, ink).apply { setPadding(dp(22), dp(18), dp(22), dp(8)) }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Đang chuyển sang ${if (ext == "docx") "Word" else "Excel"}")
+            .setView(msg)
+            .setCancelable(false)
+            .setNegativeButton("Dừng") { _, _ -> conv.cancelled = true }
+            .show()
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val src = pages
+        val word = ext == "docx"
+        val orig = withOrig
+        val k = apiKey
+        Thread {
+            val res = try {
+                Result.success(conv.convert(src, word, k, orig) { s -> runOnUiThread { msg.text = s } })
+            } catch (e: Throwable) {
+                Result.failure(e)
+            }
+            runOnUiThread {
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (dlg.isShowing) dlg.dismiss()
+                if (conv.cancelled) return@runOnUiThread
+                res.onSuccess { bytes -> officeCache = cacheKey to bytes; write(bytes) }
+                res.onFailure { e ->
+                    val m = if (e is vn.bee.scanner.core.LayoutException) e.message else "Lỗi: ${e.javaClass.simpleName} ${e.message ?: ""}"
+                    val b = AlertDialog.Builder(this).setTitle("Chưa chuyển được").setMessage(m).setPositiveButton("Đóng", null)
+                    if (k != null) b.setNeutralButton("Đọc trong máy") { _, _ -> apiKeyOff = true; withOffice(base, key, next); apiKeyOff = false }
+                    b.show()
+                }
+            }
+        }.start()
+    }
+
+    private var apiKeyOff = false
+
+    private fun keyDialog() {
+        val field = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = "sk-ant-…"
+            setSingleLine()
+            setText(apiKey ?: "")
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), 0)
+            addView(text(
+                "Có khoá Claude API, app nhờ Claude dựng Word/Excel giống bản gốc nhất. Không có khoá, app vẫn đọc chữ trong máy, miễn phí.\n\n" +
+                "Cách lấy khoá: vào platform.claude.com trên máy tính, đăng nhập, nạp tiền (tài khoản này tính riêng với gói Claude bạn đang dùng), vào API Keys, bấm Create Key rồi dán vào đây. " +
+                "Mỗi trang tốn khoảng vài nghìn đồng. Ảnh trang được gửi tới Anthropic để đọc. Khoá chỉ lưu trong điện thoại này.", 14f, ink))
+            addView(full(field, 10))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Khoá Claude")
+            .setView(box)
+            .setPositiveButton("Lưu") { _, _ -> apiKey = field.text.toString().trim().ifEmpty { null }; officeCache = null; made = null; showOffice() }
+            .setNeutralButton("Xoá khoá") { _, _ -> apiKey = null; officeCache = null; made = null; showOffice() }
+            .setNegativeButton("Thôi", null)
+            .show()
+    }
 
     private fun sendIntent(files: List<File>): Intent {
         val uris = files.map { FileProvider.getUriForFile(this, "$packageName.files", it) }
