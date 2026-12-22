@@ -26,6 +26,11 @@ struct ContentView: View {
                     if !settings.hasFolder { folderHint }
                     recentSection
                     helpSection
+                    Text("Người tạo app: bé Bee và cộng sự Triết Ngô")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 8)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 20)
