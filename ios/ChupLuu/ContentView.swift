@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var scanItems: [PhotosPickerItem] = []
     @State private var busyText: String?
     @State private var toast: Toast?
+    @State private var shareItem: ShareItem?
 
     var body: some View {
         ScrollView {
@@ -77,6 +78,10 @@ struct ContentView: View {
                 .environmentObject(settings)
                 .environmentObject(recent)
         }
+        .sheet(item: $shareItem) { item in
+            ActivityView(items: item.urls)
+                .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView()
                 .environmentObject(settings)
@@ -100,7 +105,7 @@ struct ContentView: View {
         VStack(spacing: 20) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Chụp & Lưu")
+                    Text("BeeScanner")
                         .font(.system(size: 32, weight: .black))
                     Text("Lưu vào: " + settings.placeText)
                         .font(.subheadline.weight(.semibold))
@@ -149,7 +154,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Chưa chọn thư mục lưu", systemImage: "folder.badge.questionmark")
                 .font(.headline)
-            Text("Ảnh đang được lưu trong máy (ứng dụng Tệp › Trên iPhone › Chụp & Lưu). Chọn một thư mục Google Drive hoặc iCloud Drive để ảnh tự về máy tính.")
+            Text("Ảnh đang được lưu trong máy (ứng dụng Tệp › Trên iPhone › BeeScanner). Chọn một thư mục Google Drive hoặc iCloud Drive để ảnh tự về máy tính.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Button { showSettings = true } label: {
@@ -174,7 +179,8 @@ struct ContentView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(items) { item in
-                        RecentRow(item: item, thumb: recent.thumbImage(item.thumb))
+                        RecentRow(item: item, thumb: recent.thumbImage(item.thumb),
+                                  onShare: item.canShare ? { share(item) } : nil)
                         if item.id != items.last?.id { Divider() }
                     }
                 }
@@ -190,7 +196,8 @@ struct ContentView: View {
             HelpLine(number: 1, text: "Bấm bánh răng › Chọn thư mục. Chọn một thư mục trong Google Drive, iCloud Drive hoặc thư mục chia sẻ của máy tính.")
             HelpLine(number: 2, text: "Bấm Chụp ảnh: chụp xong là ảnh được ghi ngay vào thư mục đó, tên theo ngày giờ chụp.")
             HelpLine(number: 3, text: "Bấm Quét giấy tờ: đưa camera vào tờ giấy, máy tự tìm mép, tự chụp và nắn thẳng. Quét xong lưu thành một tệp PDF.")
-            HelpLine(number: 4, text: "Trên máy tính, cài Google Drive cho máy tính hoặc iCloud cho Windows: thư mục sẽ tự đồng bộ về.")
+            HelpLine(number: 4, text: "Bấm nút Chia sẻ (hình ô vuông có mũi tên) ở tài liệu vừa quét hoặc ở từng mục Vừa lưu để gửi qua Zalo, Mail, Messenger, AirDrop…")
+            HelpLine(number: 5, text: "Trên máy tính, cài Google Drive cho máy tính hoặc iCloud cho Windows: thư mục sẽ tự đồng bộ về.")
         }
     }
 
@@ -290,6 +297,25 @@ struct ContentView: View {
             show("Không đọc được ảnh đã chọn.", error: true)
         } else {
             session = ScanSession(images: pages)
+        }
+    }
+
+    /// Gửi lại một tệp đã lưu qua bảng chia sẻ của iOS.
+    private func share(_ item: RecentItem) {
+        guard let rel = item.relPath else { return }
+        let root = item.rootBookmark
+        busyText = "Đang chuẩn bị tệp…"
+        Task { @MainActor in
+            let result: Result<URL, Error> = await Task.detached {
+                Result(catching: { try Saver.shareCopy(rootBookmark: root, relPath: rel) })
+            }.value
+            busyText = nil
+            switch result {
+            case .success(let url):
+                shareItem = ShareItem(urls: [url])
+            case .failure(let error):
+                show((error as? LocalizedError)?.errorDescription ?? error.localizedDescription, error: true)
+            }
         }
     }
 

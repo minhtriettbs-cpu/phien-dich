@@ -1,4 +1,4 @@
-# Chụp & Lưu: app iPhone
+# BeeScanner: app iPhone
 
 Mỗi lần chụp, ảnh được ghi ngay vào một thư mục bạn chọn: Google Drive, iCloud Drive hoặc thư mục chia sẻ trên máy tính. App có thêm máy quét giấy tờ: tự tìm mép giấy, tự chụp, nắn thẳng, lưu nhiều trang thành một tệp PDF và lấy chữ ra khỏi tài liệu.
 
@@ -10,6 +10,7 @@ Mỗi lần chụp, ảnh được ghi ngay vào một thư mục bạn chọn: 
   - Tài liệu được lưu thành **một tệp PDF** hoặc thành các ảnh JPG.
 - **Quét từ ảnh có sẵn**: chọn ảnh chụp giấy tờ trong thư viện, app tự cắt và nắn thẳng tờ giấy.
 - **Lấy chữ**: đọc chữ ngay trên máy, không cần mạng. Chữ đọc được có thể chép, gửi qua Zalo hay Mail, hoặc lưu thành tệp `.txt`.
+- **Chia sẻ**: nút Chia sẻ ở tài liệu vừa quét và ở từng mục "Vừa lưu" mở bảng chia sẻ của iPhone để gửi qua Zalo, Mail, Messenger, AirDrop hoặc lưu vào Tệp.
 - **Mỗi ngày một thư mục con** (`2026-12-16`) để dễ tìm.
 - Có thể thêm ảnh vào ứng dụng Ảnh (tuỳ chọn).
 

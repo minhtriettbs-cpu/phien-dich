@@ -27,7 +27,7 @@ enum FolderAccess {
         return (url, refreshed)
     }
 
-    /// Thư mục riêng của app, hiện trong ứng dụng Tệp › Trên iPhone › Chụp & Lưu.
+    /// Thư mục riêng của app, hiện trong ứng dụng Tệp › Trên iPhone › BeeScanner.
     static var localRoot: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
@@ -43,6 +43,9 @@ struct SaveResult {
     let url: URL
     let place: String
     let refreshedBookmark: Data?
+    /// Đường dẫn tương đối trong thư mục lưu (vd. "2026-12-22/IMG_1.jpg") và bookmark thư mục đó, để gửi lại tệp sau.
+    let relPath: String
+    let rootBookmark: Data?
 }
 
 enum Saver {
@@ -65,15 +68,18 @@ enum Saver {
         defer { if scoped { root.stopAccessingSecurityScopedResource() } }
 
         var dir = root
+        var prefix = ""
         if target.daily {
             let day = Fmt.day.string(from: date)
             dir = root.appendingPathComponent(day, isDirectory: true)
             place += " › " + day
+            prefix = day + "/"
         }
         try makeDirectory(dir)
         let url = uniqueURL(in: dir, name: name)
         try write(data, to: url)
-        return SaveResult(url: url, place: place, refreshedBookmark: refreshed)
+        return SaveResult(url: url, place: place, refreshedBookmark: refreshed,
+                          relPath: prefix + url.lastPathComponent, rootBookmark: refreshed ?? target.bookmark)
     }
 
     static func uniqueURL(in dir: URL, name: String) -> URL {
@@ -112,6 +118,32 @@ enum Saver {
         }
     }
 
+    /// Đọc lại một tệp đã lưu và tạo bản sao tạm để gửi qua bảng chia sẻ. Chạy được trên luồng nền.
+    static func shareCopy(rootBookmark: Data?, relPath: String) throws -> URL {
+        var root = FolderAccess.localRoot
+        if let rootBookmark {
+            guard let resolved = try? FolderAccess.resolve(rootBookmark) else {
+                throw SaveError.cannotWrite("Không mở được thư mục chứa tệp này nữa.")
+            }
+            root = resolved.url
+        }
+        let scoped = root.startAccessingSecurityScopedResource()
+        defer { if scoped { root.stopAccessingSecurityScopedResource() } }
+        let file = root.appendingPathComponent(relPath)
+        var coordError: NSError?
+        var data: Data?
+        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: file, options: [], error: &coordError) { url in
+            data = try? Data(contentsOf: url)
+        }
+        guard let data else {
+            throw SaveError.cannotWrite("Không tìm thấy tệp “\(file.lastPathComponent)”. Có thể tệp đã bị xoá, đổi tên hoặc chưa tải về máy.")
+        }
+        guard let copy = tempCopy(data, name: file.lastPathComponent) else {
+            throw SaveError.cannotWrite("Không chuẩn bị được tệp để gửi.")
+        }
+        return copy
+    }
+
     /// Bản sao tạm để gửi qua bảng chia sẻ (Zalo, Mail, AirDrop…).
     static func tempCopy(_ data: Data, name: String) -> URL? {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("share", isDirectory: true)
@@ -130,7 +162,8 @@ enum Library {
         switch result {
         case .success(let saved):
             if let fresh = saved.refreshedBookmark { settings.refreshBookmark(fresh) }
-            recent.add(RecentItem(name: saved.url.lastPathComponent, kind: kind, date: Date(), place: saved.place, thumb: thumb, error: nil))
+            recent.add(RecentItem(name: saved.url.lastPathComponent, kind: kind, date: Date(), place: saved.place, thumb: thumb, error: nil,
+                                  relPath: saved.relPath, rootBookmark: saved.rootBookmark))
             return nil
         case .failure(let error):
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

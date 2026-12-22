@@ -47,9 +47,26 @@ struct PillLabel: View {
     }
 }
 
+/// Nút quay lại màn hình trước (mũi tên trái), dùng ở mọi màn hình mở thêm.
+struct BackButton: View {
+    var title = "Quay lại"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold))
+                Text(title)
+            }
+        }
+        .accessibilityLabel(title)
+    }
+}
+
 struct RecentRow: View {
     let item: RecentItem
     let thumb: UIImage?
+    var onShare: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -79,8 +96,23 @@ struct RecentRow: View {
                 }
             }
             Spacer(minLength: 0)
+            if let onShare {
+                Button(action: onShare) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.borderless)
+                .tint(Color.primary)
+                .accessibilityLabel("Chia sẻ \(item.name)")
+            }
         }
         .padding(.vertical, 6)
+        .contextMenu {
+            if let onShare {
+                Button(action: onShare) { Label("Chia sẻ", systemImage: "square.and.arrow.up") }
+            }
+        }
     }
 
     private var icon: String {

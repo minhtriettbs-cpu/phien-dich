@@ -142,7 +142,7 @@ struct ScanResultView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Huỷ") {
+                    BackButton {
                         if session.pages.isEmpty { dismiss() } else { confirmDiscard = true }
                     }
                 }
@@ -151,7 +151,7 @@ struct ScanResultView: View {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .disabled(session.pages.isEmpty || busyText != nil)
-                    .accessibilityLabel("Gửi")
+                    .accessibilityLabel("Chia sẻ")
                 }
             }
         }
@@ -203,16 +203,28 @@ struct ScanResultView: View {
 
     private var saveBar: some View {
         VStack(spacing: 6) {
-            Button { save() } label: {
-                Text(format == .pdf ? "Lưu PDF" : "Lưu ảnh JPG")
-                    .font(.headline)
-                    .foregroundStyle(Color.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            HStack(spacing: 10) {
+                Button { shareNow() } label: {
+                    Label("Chia sẻ", systemImage: "square.and.arrow.up")
+                        .font(.headline)
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 4)
+                }
+                .buttonStyle(.bordered)
+                .tint(Color.primary)
+                .disabled(session.pages.isEmpty || busyText != nil)
+
+                Button { save() } label: {
+                    Text(format == .pdf ? "Lưu PDF" : "Lưu ảnh JPG")
+                        .font(.headline)
+                        .foregroundStyle(Color.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.brand)
+                .disabled(session.pages.isEmpty || busyText != nil)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color.brand)
-            .disabled(session.pages.isEmpty || busyText != nil)
 
             Text("Lưu vào: " + settings.placeText)
                 .font(.caption)
@@ -426,6 +438,9 @@ struct PageEditor: View {
             .navigationTitle(index.map { "Trang \($0 + 1)" } ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    BackButton { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Xong") { dismiss() }
                 }
@@ -483,7 +498,7 @@ struct TextResultView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Đóng") { dismiss() }
+                    BackButton { dismiss() }
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
                     Button {

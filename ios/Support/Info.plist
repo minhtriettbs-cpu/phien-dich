@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Chụp &amp; Lưu</string>
+	<string>BeeScanner</string>
 	<key>CFBundleAllowMixedLocalizations</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>

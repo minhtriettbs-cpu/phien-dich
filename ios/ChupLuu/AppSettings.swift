@@ -100,7 +100,7 @@ final class AppSettings: ObservableObject {
     }
 
     var hasFolder: Bool { bookmark != nil }
-    var placeText: String { hasFolder ? folderName : "Trong máy › Chụp & Lưu" }
+    var placeText: String { hasFolder ? folderName : "Trong máy › BeeScanner" }
     var target: SaveTarget { SaveTarget(bookmark: bookmark, daily: daily, folderName: folderName) }
 
     func setFolder(_ url: URL) throws {

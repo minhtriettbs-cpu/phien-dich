@@ -14,7 +14,7 @@ targets:
     info:
       path: Support/Info.plist
       properties:
-        CFBundleDisplayName: "Chụp & Lưu"
+        CFBundleDisplayName: "BeeScanner"
         CFBundleAllowMixedLocalizations: true
         NSCameraUsageDescription: "Cần camera để chụp ảnh và quét giấy tờ."
         NSPhotoLibraryAddUsageDescription: "Để thêm ảnh vừa chụp vào ứng dụng Ảnh khi bạn bật tuỳ chọn này."

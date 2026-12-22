@@ -9,8 +9,11 @@ struct RecentItem: Codable, Identifiable {
     var place: String
     var thumb: String?
     var error: String?
+    var relPath: String? = nil
+    var rootBookmark: Data? = nil
 
     var ok: Bool { error == nil }
+    var canShare: Bool { ok && relPath != nil }
 }
 
 final class RecentStore: ObservableObject {
