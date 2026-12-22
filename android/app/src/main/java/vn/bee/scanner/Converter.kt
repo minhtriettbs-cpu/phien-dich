@@ -12,7 +12,6 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONObject
-import vn.bee.scanner.core.ClaudeLayout
 import vn.bee.scanner.core.Crop
 import vn.bee.scanner.core.Docx
 import vn.bee.scanner.core.LayoutException
@@ -81,28 +80,6 @@ class AndroidPage(private val ctx: Context, private val uri: Uri) : PageImage {
 
     override fun jpeg(): ByteArray = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
 
-    /** Ảnh gửi cho Claude: cả trang, rồi nửa trên và nửa dưới phóng to để đọc chữ nhỏ. */
-    fun forClaude(): List<ByteArray> {
-        val b = bitmap()
-        val res = arrayListOf(scaled(b, Rect(0, 0, b.width, b.height), 1568))
-        if (b.height >= 1000) {
-            val half = (b.height * .55).roundToInt()
-            for (y0 in listOf(0, b.height - half)) res.add(scaled(b, Rect(0, y0, b.width, y0 + half), 1568))
-        }
-        return res
-    }
-
-    private fun scaled(b: Bitmap, src: Rect, maxSide: Int): ByteArray {
-        val k = min(1.0, maxSide.toDouble() / max(src.width(), src.height()))
-        val w = max(1, (src.width() * k).roundToInt())
-        val h = max(1, (src.height() * k).roundToInt())
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        Canvas(out).drawBitmap(b, src, Rect(0, 0, w, h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
-        val bytes = jpeg(out, 88)
-        out.recycle()
-        return bytes
-    }
-
     companion object {
         private var live: AndroidPage? = null
         fun jpeg(b: Bitmap, q: Int): ByteArray = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray()
@@ -113,34 +90,24 @@ class AndroidPage(private val ctx: Context, private val uri: Uri) : PageImage {
 class Converter(private val ctx: Context) {
     @Volatile var cancelled = false
 
-    fun convert(uris: List<Uri>, word: Boolean, apiKey: String?, withOrig: Boolean, progress: (String) -> Unit): ByteArray {
+    fun convert(uris: List<Uri>, word: Boolean, withOrig: Boolean, progress: (String) -> Unit): ByteArray {
         val pages = uris.map { AndroidPage(ctx, it) }
         val data = ArrayList<JSONObject?>()
-        val claude = apiKey?.takeIf { it.isNotBlank() }?.let { ClaudeLayout(it.trim()) }
-        val recognizer = if (claude == null) TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) else null
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
             for ((i, p) in pages.withIndex()) {
                 if (cancelled) throw LayoutException("Đã dừng.")
                 val label = "Trang ${i + 1}/${pages.size}"
-                data.add(
-                    if (claude != null) {
-                        progress("$label: Claude đang đọc… (khoảng 30 giây đến 2 phút mỗi trang)")
-                        claude.page(p.forClaude(), word)
-                    } else {
-                        progress("$label: đang đọc chữ trong máy…")
-                        val blocks = ocr(recognizer!!, p)
-                        if (word) OcrLayout.word(blocks, p.bitmap().width, p.bitmap().height)
-                        else OcrLayout.sheet(blocks, p.bitmap().width, p.bitmap().height, "Trang ${i + 1}")
-                    }
-                )
+                progress("$label: đang đọc chữ trong máy…")
+                val blocks = ocr(recognizer, p)
+                data.add(if (word) OcrLayout.word(blocks, p.bitmap().width, p.bitmap().height) else OcrLayout.sheet(blocks, p.bitmap().width, p.bitmap().height, "Trang ${i + 1}"))
             }
             if (cancelled) throw LayoutException("Đã dừng.")
             progress("Đang dựng file ${if (word) "Word" else "Excel"}…")
             // Toạ độ trong bố cục máy đọc là điểm ảnh của ảnh đã giải mã; Docx cắt hình theo phần nghìn nên không phụ thuộc cỡ ảnh.
             return if (word) Docx.build(pages, data, withOrig) else Xlsx.build(data)
         } finally {
-            claude?.close()
-            recognizer?.close()
+            recognizer.close()
             pages.forEach { it.release() }
         }
     }

@@ -9,6 +9,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Lỗi có lời giải thích tiếng Việt để hiện thẳng cho người dùng. */
+class LayoutException(message: String) : Exception(message)
+
 /** Một hình cắt ra từ ảnh trang (chữ ký, con dấu, logo). fw = bề rộng so với cả trang (0..1). */
 class Crop(val jpeg: ByteArray, val w: Int, val h: Int, val fw: Double)
 

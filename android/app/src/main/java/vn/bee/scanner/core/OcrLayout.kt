@@ -16,7 +16,7 @@ class OcrBlock(val lines: List<OcrLine>)
 
 /**
  * Dựng bố cục Word / Excel từ chữ mà máy đọc được trong máy (không cần mạng, không cần khoá).
- * Không đoán được chữ đậm, khung bảng hay chữ ký chính xác như Claude, nhưng giữ đúng chữ, thứ tự, căn lề và cột.
+ * Không đoán được chữ đậm, khung bảng hay chữ ký chắc chắn, nhưng giữ đúng chữ, thứ tự, căn lề và cột.
  */
 object OcrLayout {
     private const val PAGE_PT = 595.0 // bề ngang trang A4 tính bằng pt
