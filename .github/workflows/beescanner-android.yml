@@ -1,0 +1,65 @@
+# Dựng app Android BeeScanner, ký bằng khoá giữ trong bộ nhớ đệm của Actions, đưa tệp .apk lên bản phát hành cố định.
+name: BeeScanner Android build
+
+on:
+  push:
+    branches: [chup-luu-iphone]
+    paths:
+      - 'android/**'
+      - '.github/workflows/beescanner-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_PATH: /home/runner/.beescanner/release.jks
+      KEYSTORE_PASS: beescanner-key
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Signing key (kept in the Actions cache, not in the repo)
+        id: key
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.beescanner
+          key: beescanner-keystore-v1
+
+      - name: Create signing key the first time
+        if: steps.key.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /home/runner/.beescanner
+          keytool -genkeypair -keystore "$KEYSTORE_PATH" -alias bee -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" -dname "CN=BeeScanner, O=Bee"
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --console=plain 2>&1 | tee build.log || {
+            grep -E "^e: |error:|What went wrong" -A3 build.log | head -60 | sed 's/^/::error::/'
+            exit 1
+          }
+          cp app/build/outputs/apk/release/app-release.apk ../BeeScanner.apk
+
+      - name: Publish to release beescanner-android
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view beescanner-android >/dev/null 2>&1 || gh release create beescanner-android \
+            --target "$GITHUB_SHA" --prerelease --title "BeeScanner (Android)" --notes "Đang cập nhật…"
+          gh release upload beescanner-android BeeScanner.apk --clobber
+          gh release edit beescanner-android --notes "Tệp cài BeeScanner cho Android (bản ${VERSION_CODE}, commit ${GITHUB_SHA::7}, $(date -u +%Y-%m-%d)). Tải BeeScanner.apk trên điện thoại Android, mở tệp và cho phép cài ứng dụng từ nguồn này."

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Tờ giấy trắng gấp góc -->
+    <path android:fillColor="#FFFFFF" android:pathData="M36,26 L64,26 L76,38 L76,82 L36,82 Z" />
+    <path android:fillColor="#FFD2BF" android:pathData="M64,26 L76,38 L64,38 Z" />
+    <!-- Dòng chữ -->
+    <path android:fillColor="#1A1A1A" android:pathData="M43,46 h26 v4 h-26 Z M43,55 h26 v4 h-26 Z M43,64 h18 v4 h-18 Z" />
+    <!-- Khung quét ở bốn góc -->
+    <path android:fillColor="#1A1A1A" android:pathData="M28,22 h10 v4 h-6 v6 h-4 Z M70,22 h10 v10 h-4 v-6 h-6 Z M28,76 h4 v6 h6 v4 h-10 Z M76,76 h4 v10 h-10 v-4 h6 Z" />
+</vector>
