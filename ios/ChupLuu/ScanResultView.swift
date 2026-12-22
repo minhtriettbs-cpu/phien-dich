@@ -16,25 +16,58 @@ enum PageFilter: String, CaseIterable, Identifiable {
     }
 }
 
+/// Một trang đã quét. Ảnh gốc được giữ dạng JPEG nét cao (không giữ ảnh đã giải nén),
+/// nên quét vài chục trang vẫn không làm đầy bộ nhớ. Chỉ ảnh xem trước là ảnh nhỏ.
 struct ScanPage: Identifiable {
-    let id = UUID()
-    var base: UIImage
-    var filter: PageFilter = .original
-    var shown: UIImage
+    /// Ảnh nhỏ cho lưới trang; màn hình sửa trang dùng largePreview() tạo khi cần.
+    static let previewSide: CGFloat = 420
 
-    init(_ image: UIImage) {
-        base = image
-        shown = image
+    let id = UUID()
+    private(set) var data: Data
+    private(set) var filter: PageFilter = .original
+    private(set) var preview: UIImage
+
+    init?(data: Data) {
+        guard let small = ImageTools.downsample(data, maxSide: ScanPage.previewSide) else { return nil }
+        self.data = data
+        preview = small
     }
 
     mutating func apply(_ newFilter: PageFilter) {
         filter = newFilter
-        shown = ImageTools.filtered(base, newFilter)
+        refreshPreview()
     }
 
     mutating func rotate() {
-        base = ImageTools.rotatedRight(base)
-        shown = ImageTools.filtered(base, filter)
+        autoreleasepool {
+            guard let image = UIImage(data: data),
+                  let out = ImageTools.rotatedRight(image).jpegData(compressionQuality: Pipeline.pageQuality) else { return }
+            data = out
+        }
+        refreshPreview()
+    }
+
+    /// Ảnh xem trước lớn hơn cho màn hình sửa trang.
+    func largePreview() -> UIImage? {
+        ImageTools.downsample(data, maxSide: 1600).map { ImageTools.filtered($0, filter) }
+    }
+
+    /// Ảnh đủ độ phân giải, đã đổi màu theo lựa chọn. Chỉ gọi khi cần (lưu, đọc chữ).
+    func fullImage() -> UIImage? {
+        guard let image = UIImage(data: data) else { return nil }
+        return ImageTools.filtered(image, filter)
+    }
+
+    /// JPEG để ghi ra tệp: trang giữ màu gốc thì dùng thẳng bản đã nén, không nén lại lần nữa.
+    func outputJPEG() -> Data? {
+        if filter == .original { return data }
+        return fullImage()?.jpegData(compressionQuality: Pipeline.pageQuality)
+    }
+
+    private mutating func refreshPreview() {
+        if let small = ImageTools.downsample(data, maxSide: ScanPage.previewSide) {
+            preview = ImageTools.filtered(small, filter)
+        }
     }
 }
 
@@ -43,13 +76,13 @@ final class ScanSession: ObservableObject, Identifiable {
     @Published var pages: [ScanPage]
     @Published var name: String
 
-    init(images: [UIImage]) {
-        pages = images.map { ScanPage($0) }
+    init(pages datas: [Data]) {
+        pages = datas.compactMap { ScanPage(data: $0) }
         name = "Tài liệu " + Fmt.docName.string(from: Date())
     }
 
-    func add(_ images: [UIImage]) {
-        pages.append(contentsOf: images.map { ScanPage($0) })
+    func add(_ datas: [Data]) {
+        pages.append(contentsOf: datas.compactMap { ScanPage(data: $0) })
     }
 
     func move(_ index: Int, by offset: Int) {
@@ -74,7 +107,7 @@ struct ScanResultView: View {
 
     @State private var format: ScanFormat = .pdf
     @State private var showScanner = false
-    @State private var scanned: [UIImage] = []
+    @State private var scanned: [Data] = []
     @State private var libraryItems: [PhotosPickerItem] = []
     @State private var editing: EditTarget?
     @State private var busyText: String?
@@ -240,7 +273,7 @@ struct ScanResultView: View {
     private func pageCell(_ page: ScanPage, index: Int) -> some View {
         Button { editing = EditTarget(id: page.id) } label: {
             ZStack(alignment: .bottomLeading) {
-                Image(uiImage: page.shown)
+                Image(uiImage: page.preview)
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity)
@@ -308,12 +341,7 @@ struct ScanResultView: View {
         let pages = scanned
         scanned = []
         guard !pages.isEmpty else { return }
-        busyText = "Đang thêm \(pages.count) trang…"
-        Task { @MainActor in
-            let ready = await Pipeline.prepare(pages)
-            session.add(ready)
-            busyText = nil
-        }
+        session.add(pages)
     }
 
     @MainActor
@@ -332,7 +360,7 @@ struct ScanResultView: View {
     private func save() {
         let prefs = settings
         let store = recent
-        let pages = session.pages.map { $0.shown }
+        let pages = session.pages
         guard !pages.isEmpty else { return }
         let base = docBase
         let fmt = format
@@ -360,7 +388,7 @@ struct ScanResultView: View {
     }
 
     private func shareNow() {
-        let pages = session.pages.map { $0.shown }
+        let pages = session.pages
         let base = docBase
         let fmt = format
         busyText = "Đang chuẩn bị tệp…"
@@ -376,7 +404,7 @@ struct ScanResultView: View {
     }
 
     private func runOCR() {
-        let pages = session.pages.map { $0.shown }
+        let pages = session.pages
         busyText = "Đang đọc chữ…"
         Task { @MainActor in
             let text = await Pipeline.recognize(pages)
@@ -407,7 +435,7 @@ struct PageEditor: View {
         NavigationStack {
             VStack(spacing: 16) {
                 if let i = index {
-                    Image(uiImage: session.pages[i].shown)
+                    Image(uiImage: session.pages[i].largePreview() ?? session.pages[i].preview)
                         .resizable()
                         .scaledToFit()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

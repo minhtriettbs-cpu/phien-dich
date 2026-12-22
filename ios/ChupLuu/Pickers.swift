@@ -40,7 +40,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 
 /// Máy quét giấy tờ có sẵn của iOS: tìm mép khi đang ngắm, tự chụp, nắn thẳng, chọn màu, nhiều trang.
 struct DocScanner: UIViewControllerRepresentable {
-    var onFinish: ([UIImage]) -> Void
+    var onFinish: ([Data]) -> Void
     var onCancel: () -> Void
     var onError: (Error) -> Void
 
@@ -60,7 +60,15 @@ struct DocScanner: UIViewControllerRepresentable {
 
         func documentCameraViewController(_ controller: VNDocumentCameraViewController,
                                           didFinishWith scan: VNDocumentCameraScan) {
-            let pages = (0..<scan.pageCount).map { scan.imageOfPage(at: $0) }
+            // Nén từng trang ngay (JPEG chất lượng cao, giữ độ phân giải) thay vì giữ vài chục ảnh lớn trong bộ nhớ.
+            var pages: [Data] = []
+            for i in 0..<scan.pageCount {
+                autoreleasepool {
+                    if let data = ImageTools.jpeg(scan.imageOfPage(at: i), maxSide: Pipeline.pageMax, quality: Pipeline.pageQuality) {
+                        pages.append(data)
+                    }
+                }
+            }
             parent.onFinish(pages)
         }
 

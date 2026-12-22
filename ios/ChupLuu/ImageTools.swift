@@ -2,6 +2,7 @@ import UIKit
 import Vision
 import CoreImage
 import Photos
+import ImageIO
 
 extension CGImagePropertyOrientation {
     init(_ orientation: UIImage.Orientation) {
@@ -93,20 +94,35 @@ enum ImageTools {
         return "jpg"
     }
 
-    /// Mỗi trang một ảnh JPEG, khổ rộng A4, chiều cao theo tỉ lệ trang.
-    static func pdf(from images: [UIImage]) -> Data {
+    /// Mỗi trang một ảnh JPEG nét cao, khổ rộng A4, chiều cao theo tỉ lệ trang.
+    /// Trang được giải nén lần lượt từng trang một để vài chục trang không làm đầy bộ nhớ.
+    static func pdf(pageCount: Int, jpegOfPage: (Int) -> Data?) -> Data {
         let pageWidth: CGFloat = 595.2
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: pageWidth, height: 842))
         return renderer.pdfData { ctx in
-            for image in images {
-                let small = resized(image, maxSide: 2200)
-                let jpegBacked = small.jpegData(compressionQuality: 0.8).flatMap { UIImage(data: $0) } ?? small
-                let ratio = jpegBacked.size.height / max(jpegBacked.size.width, 1)
-                let rect = CGRect(x: 0, y: 0, width: pageWidth, height: (pageWidth * ratio).rounded())
-                ctx.beginPage(withBounds: rect, pageInfo: [:])
-                jpegBacked.draw(in: rect)
+            for i in 0..<pageCount {
+                autoreleasepool {
+                    guard let data = jpegOfPage(i), let image = UIImage(data: data) else { return }
+                    let ratio = image.size.height / max(image.size.width, 1)
+                    let rect = CGRect(x: 0, y: 0, width: pageWidth, height: (pageWidth * ratio).rounded())
+                    ctx.beginPage(withBounds: rect, pageInfo: [:])
+                    image.draw(in: rect)
+                }
             }
         }
+    }
+
+    /// Giải nén JPEG thành ảnh nhỏ (để hiện trên màn hình) mà không cần mở cả ảnh lớn.
+    static func downsample(_ data: Data, maxSide: CGFloat) -> UIImage? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSide
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg)
     }
 
     /// Ảnh có sẵn trong thư viện: tự tìm tờ giấy và nắn thẳng. Không tìm thấy thì giữ nguyên ảnh.

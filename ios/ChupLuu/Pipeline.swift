@@ -15,8 +15,10 @@ struct OutFile {
 
 /// Các bước nặng (thu nhỏ, tạo PDF, ghi tệp, đọc chữ). Hàm async không gắn với luồng chính nên chạy ở nền.
 enum Pipeline {
-    /// Cạnh dài tối đa của một trang giấy tờ giữ trong bộ nhớ.
-    static let pageMax: CGFloat = 2200
+    /// Cạnh dài tối đa của một trang giấy tờ: 3508 px là khổ A4 ở 300 dpi, đủ nét cho chữ nhỏ.
+    static let pageMax: CGFloat = 3508
+    /// Chất lượng JPEG của trang giấy tờ: cao để chữ không bị nhoè.
+    static let pageQuality: CGFloat = 0.92
 
     static func cameraPhoto(_ image: UIImage, base: String, quality: PhotoQuality,
                             target: SaveTarget, alsoPhotos: Bool) async -> SaveOutcome {
@@ -46,37 +48,36 @@ enum Pipeline {
         return SaveOutcome(result: result, name: name, thumb: thumb)
     }
 
-    /// Trang từ máy quét của iOS: chỉ cần thu nhỏ cho nhẹ.
-    static func prepare(_ images: [UIImage]) async -> [UIImage] {
-        images.map { ImageTools.resized($0, maxSide: pageMax) }
-    }
-
-    /// Ảnh chọn từ thư viện: tìm tờ giấy, nắn thẳng rồi thu nhỏ.
-    static func pagesFromLibrary(_ datas: [Data]) async -> [UIImage] {
-        var pages: [UIImage] = []
+    /// Ảnh chọn từ thư viện: tìm tờ giấy, nắn thẳng, rồi nén JPEG chất lượng cao.
+    static func pagesFromLibrary(_ datas: [Data]) async -> [Data] {
+        var pages: [Data] = []
         for data in datas {
-            guard let image = UIImage(data: data) else { continue }
-            pages.append(ImageTools.resized(ImageTools.autoCrop(image), maxSide: pageMax))
+            autoreleasepool {
+                guard let image = UIImage(data: data),
+                      let out = ImageTools.jpeg(ImageTools.autoCrop(image), maxSide: pageMax, quality: pageQuality) else { return }
+                pages.append(out)
+            }
         }
         return pages
     }
 
-    static func documentFiles(_ pages: [UIImage], base: String, format: ScanFormat) -> [OutFile] {
+    static func documentFiles(_ pages: [ScanPage], base: String, format: ScanFormat) -> [OutFile] {
         switch format {
         case .pdf:
-            return [OutFile(name: base + ".pdf", data: ImageTools.pdf(from: pages), preview: pages.first)]
+            let pdf = ImageTools.pdf(pageCount: pages.count) { pages[$0].outputJPEG() }
+            return [OutFile(name: base + ".pdf", data: pdf, preview: pages.first?.preview)]
         case .jpg:
             var files: [OutFile] = []
             for (i, page) in pages.enumerated() {
-                guard let data = ImageTools.jpeg(page, maxSide: pageMax, quality: 0.85) else { continue }
+                guard let data = autoreleasepool(invoking: { page.outputJPEG() }) else { continue }
                 let name = pages.count == 1 ? base + ".jpg" : base + "_\(i + 1).jpg"
-                files.append(OutFile(name: name, data: data, preview: page))
+                files.append(OutFile(name: name, data: data, preview: page.preview))
             }
             return files
         }
     }
 
-    static func saveDocument(_ pages: [UIImage], base: String, format: ScanFormat, target: SaveTarget) async -> [SaveOutcome] {
+    static func saveDocument(_ pages: [ScanPage], base: String, format: ScanFormat, target: SaveTarget) async -> [SaveOutcome] {
         let date = Date()
         return documentFiles(pages, base: base, format: format).map { file in
             SaveOutcome(result: Result(catching: { try Saver.save(file.data, name: file.name, target: target, date: date) }),
@@ -85,15 +86,19 @@ enum Pipeline {
         }
     }
 
-    static func shareFiles(_ pages: [UIImage], base: String, format: ScanFormat) async -> [URL] {
+    static func shareFiles(_ pages: [ScanPage], base: String, format: ScanFormat) async -> [URL] {
         documentFiles(pages, base: base, format: format).compactMap { Saver.tempCopy($0.data, name: $0.name) }
     }
 
-    static func recognize(_ pages: [UIImage]) async -> String {
+    static func recognize(_ pages: [ScanPage]) async -> String {
         var parts: [String] = []
         var found = false
         for (i, page) in pages.enumerated() {
-            let text = ((try? ImageTools.recognizeText(page)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let raw: String = autoreleasepool {
+                guard let image = page.fullImage() else { return "" }
+                return (try? ImageTools.recognizeText(image)) ?? ""
+            }
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { found = true }
             parts.append(pages.count > 1 ? "— Trang \(i + 1) —\n" + text : text)
         }

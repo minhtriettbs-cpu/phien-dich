@@ -9,7 +9,7 @@ struct ContentView: View {
     @State private var showCamera = false
     @State private var reopenCamera = false
     @State private var showScanner = false
-    @State private var scannedPages: [UIImage] = []
+    @State private var scannedPages: [Data] = []
     @State private var session: ScanSession?
     @State private var showSettings = false
     @State private var photoItems: [PhotosPickerItem] = []
@@ -237,12 +237,7 @@ struct ContentView: View {
         let pages = scannedPages
         scannedPages = []
         guard !pages.isEmpty else { return }
-        busyText = "Đang chuẩn bị \(pages.count) trang…"
-        Task { @MainActor in
-            let ready = await Pipeline.prepare(pages)
-            busyText = nil
-            session = ScanSession(images: ready)
-        }
+        session = ScanSession(pages: pages)
     }
 
     private func savePhoto(_ image: UIImage) {
@@ -301,7 +296,7 @@ struct ContentView: View {
         if pages.isEmpty {
             show("Không đọc được ảnh đã chọn.", error: true)
         } else {
-            session = ScanSession(images: pages)
+            session = ScanSession(pages: pages)
         }
     }
 
